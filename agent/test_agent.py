@@ -1240,6 +1240,9 @@ class TestServerResilienceAndConcurrency:
     def test_terminal_put_not_clobbered_by_concurrent_get(self, monkeypatch):
         import threading
 
+        # put_status() is called directly without an auth header; TestAgent leaves a token in the env.
+        monkeypatch.delenv("X_CAPE_AUTH_TOKEN", raising=False)
+
         in_poll = threading.Event()
         putter_started = threading.Event()
         put_done = threading.Event()
