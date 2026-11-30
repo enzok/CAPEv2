@@ -47,7 +47,7 @@ sys.path.append(settings.CUCKOO_PATH)
 
 from lib.cuckoo.common.pcap_utils import PcapToNg
 import modules.processing.network as network
-from lib.cuckoo.common.config import Config
+from lib.cuckoo.common.config import Config, get_raw_config_str
 from lib.cuckoo.common.constants import ANALYSIS_BASE_PATH, CUCKOO_ROOT
 from lib.cuckoo.common.integrations.genai import build_genai_options, genai_enrich_task
 from lib.cuckoo.common.path_utils import path_exists, path_get_size, path_mkdir, path_read_file, path_safe
@@ -286,6 +286,7 @@ anon_not_viewable_func_list = (
     "filtered_chunk",
     "search_behavior",
     "statistics_data",
+    "vtupload",
 )
 
 ANALYSIS_CHUNKS_COLL = "analysis_chunks"
@@ -3254,9 +3255,8 @@ def report(request, task_id):
     if HAVE_REQUEST and enabledconf["distributed"]:
         try:
             headers = {}
-            from lib.cuckoo.common.config import Config
             dist_conf = Config("distributed")
-            auth_token = dist_conf.distributed.get("auth_token")
+            auth_token = get_raw_config_str(dist_conf, "distributed", "auth_token")
             if auth_token:
                 headers = {"X-API-Token": auth_token}
             res = requests.get(f"http://127.0.0.1:9003/task/{task_id}", headers=headers, timeout=3, verify=False)
@@ -3907,8 +3907,8 @@ def search(request, searched=""):
         else:
             value = searched.strip()
 
-        # Check on search size. But malscore, ID and package can be strings of less than 3 characters.
-        if term not in {"malscore", "id", "ids", "package"} and len(value) < 3:
+        # Check on search size. But malscore, ID, package and magika can be strings of less than 3 characters.
+        if term.lower() not in {"malscore", "id", "ids", "package", "magika"} and len(value) < 3:
             return render(
                 request,
                 "analysis/search.html",
@@ -3975,7 +3975,9 @@ def search(request, searched=""):
         for result in records or []:
             new = None
             if enabledconf["mongodb"] and enabledconf["elasticsearchdb"] and essearch and not term:
-                new = get_analysis_info(db, id=int(result["_source"]["task_id"]))
+                task_id = result.get("task_id") if "task_id" in result else (result.get("_source") or {}).get("task_id")
+                if task_id is not None:
+                    new = get_analysis_info(db, id=int(task_id))
             if enabledconf["mongodb"] and term and "info" in result:
                 new = get_analysis_info(db, id=int(result["info"]["id"]))
             if es_as_db:
@@ -4121,17 +4123,21 @@ def comments(request, task_id):
         if not comment:
             return render(request, "error.html", {"error": "No comment provided."})
 
+        report = None
+        esid = None
+        esidx = None
         if enabledconf["mongodb"]:
             report = mongo_find_one("analysis", {"info.id": int(task_id)}, {"info.comments": 1, "_id": 0}, sort=[("_id", -1)])
         if es_as_db:
-            query = es.search(index=get_analysis_index(), query=get_query_by_info_id(task_id))["hits"]["hits"][0]
-            report = query["_source"]
-            esid = query["_id"]
-            esidx = query["_index"]
-        if "comments" in report["info"]:
-            curcomments = report["info"]["comments"]
-        else:
-            curcomments = []
+            hits = es.search(index=get_analysis_index(), query=get_query_by_info_id(task_id)).get("hits", {}).get("hits", [])
+            if hits:
+                query = hits[0]
+                report = query.get("_source")
+                esid = query.get("_id")
+                esidx = query.get("_index")
+        if not report:
+            return render(request, "error.html", {"error": "Analysis not found."})
+        curcomments = list((report.get("info") or {}).get("comments") or [])
         buf = {}
         buf["Timestamp"] = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         escape_map = {
@@ -4148,7 +4154,7 @@ def comments(request, task_id):
         curcomments.insert(0, buf)
         if enabledconf["mongodb"]:
             mongo_update_one("analysis", {"info.id": int(task_id)}, {"$set": {"info.comments": curcomments}})
-        if es_as_db:
+        if es_as_db and esid is not None and esidx is not None:
             es.update(index=esidx, id=esid, body={"doc": {"info": {"comments": curcomments}}})
         return redirect("report", task_id=task_id)
 
@@ -4390,10 +4396,13 @@ def on_demand(request, service: str, task_id: str, category: str, sha256):
                 from lib.cuckoo.common.integrations.similarity.base import _as_bool
 
                 scfg = dict(integrations_cfg.get("similarity"))
+                raw_ssl = scfg.get("kesakode_ssl_verify", True)
+                if raw_ssl is None or (isinstance(raw_ssl, str) and not raw_ssl.strip()):
+                    raw_ssl = True
                 client = MalcatClient(
                     host=scfg.get("kesakode_host") or "http://127.0.0.1:8090",
                     api_key=scfg.get("kesakode_apikey") or "",
-                    ssl_verify=_as_bool(scfg.get("kesakode_ssl_verify", True)),
+                    ssl_verify=_as_bool(raw_ssl),
                     timeout=int(scfg.get("timeout", 120) or 120),
                 )
                 with open(path, "rb") as fh:
@@ -4556,6 +4565,40 @@ def on_demand(request, service: str, task_id: str, category: str, sha256):
     if service == "kesakode" and isinstance(details, dict) and "code_similarity_matches" in details:
         kesakode_rows = details["code_similarity_matches"]
 
+    def _load_on_demand_graphs():
+        vba2graph_dict_content = {}
+        vba2graph_svg_path = os.path.join(
+            ANALYSIS_BASE_PATH, "analyses", str(task_id), "vba2graph", "svg", sha256 + ".svg"
+        )
+        if (
+            path_exists(vba2graph_svg_path)
+            and os.path.isfile(vba2graph_svg_path)
+            and _path_safe(vba2graph_svg_path)
+            and path_get_size(vba2graph_svg_path) < 512 * 1024
+        ):
+            vba2graph_dict_content[sha256] = Path(vba2graph_svg_path).read_text()
+
+        bingraph_dict_content = {}
+        bingraph_path = os.path.join(ANALYSIS_BASE_PATH, "analyses", str(task_id), "bingraph")
+        if path_exists(bingraph_path) and os.path.isdir(bingraph_path):
+            for f in sorted(os.listdir(bingraph_path)):
+                if f.startswith(sha256) and f.endswith(".svg"):
+                    tmp_file = os.path.join(bingraph_path, f)
+                    if os.path.isfile(tmp_file) and _path_safe(tmp_file) and path_get_size(tmp_file) < 512 * 1024:
+                        bingraph_dict_content[sha256] = Path(tmp_file).read_text()
+                        break
+
+        return {
+            "vba2graph": {
+                "enabled": bool(vba2graph_dict_content) or (HAVE_VBA2GRAPH and processing_cfg.vba2graph.enabled),
+                "content": vba2graph_dict_content,
+            },
+            "bingraph": {
+                "enabled": bool(bingraph_dict_content) or (HAVE_BINGRAPH and reporting_cfg.bingraph.enabled),
+                "content": bingraph_dict_content,
+            },
+        }
+
     if details is not False:
         # Use no_hooks=True to avoid running heavy hooks just to get the _id for update
         projection = {"_id": 1, category: 1}
@@ -4579,6 +4622,7 @@ def on_demand(request, service: str, task_id: str, category: str, sha256):
                     update_static_preview_service(sha256, service, details)
                 if request.headers.get("HX-Request"):
                     preview = dict(get_static_preview(task, run_full=False) or {})
+                    preview["graphs"] = _load_on_demand_graphs()
                     preview["expand_service"] = service
                     return render(request, "analysis/generic/_file_info.html", preview)
                 return redirect("submission_status", task_id=task_id)
@@ -4678,6 +4722,7 @@ def on_demand(request, service: str, task_id: str, category: str, sha256):
                 from submission.static_preview import get_static_preview
 
                 preview = dict(get_static_preview(task, run_full=False) or {})
+                preview["graphs"] = _load_on_demand_graphs()
                 preview["expand_service"] = service
                 return render(request, "analysis/generic/_file_info.html", preview)
             return HttpResponse("Analysis not found", status=404)
@@ -4702,23 +4747,7 @@ def on_demand(request, service: str, task_id: str, category: str, sha256):
         if not file_obj:
             return HttpResponse("File not found in analysis", status=404)
 
-        vba2graph_dict_content = {}
-        vba2graph_svg_path = os.path.join(CUCKOO_ROOT, "storage", "analyses", str(task_id), "vba2graph", "svg", sha256 + ".svg")
-        if path_exists(vba2graph_svg_path) and _path_safe(vba2graph_svg_path):
-            vba2graph_dict_content[sha256] = Path(vba2graph_svg_path).read_text()
-
-        bingraph_dict_content = {}
-        bingraph_path = os.path.join(CUCKOO_ROOT, "storage", "analyses", str(task_id), "bingraph")
-        if path_exists(bingraph_path):
-            for f in os.listdir(bingraph_path):
-                if f.startswith(sha256):
-                    tmp_file = os.path.join(bingraph_path, f)
-                    bingraph_dict_content[sha256] = Path(tmp_file).read_text()
-
-        graphs = {
-            "vba2graph": {"enabled": HAVE_VBA2GRAPH and processing_cfg.vba2graph.enabled, "content": vba2graph_dict_content},
-            "bingraph": {"enabled": HAVE_BINGRAPH and reporting_cfg.bingraph.enabled, "content": bingraph_dict_content},
-        }
+        graphs = _load_on_demand_graphs()
 
         context = {
             "file": file_obj,

@@ -119,6 +119,7 @@ WM_CLOSE = 0x00000010
 BM_CLICK = 0x000000F5
 
 SHARD_PATHA = 0x00000002
+SHARD_PATHW = 0x00000003
 
 GENERIC_READ = 0x80000000
 GENERIC_WRITE = 0x40000000
@@ -171,6 +172,12 @@ ERROR_SHARING_VIOLATION = 0x00000020
 PROCESS_CREATE_PROCESS = 0x0080
 TOKEN_ADJUST_PRIVILEGES = 0x0020
 TOKEN_QUERY = 0x0008
+TOKEN_ASSIGN_PRIMARY = 0x0001
+TOKEN_DUPLICATE = 0x0002
+MAXIMUM_ALLOWED = 0x02000000
+SECURITY_IMPERSONATION = 2  # SECURITY_IMPERSONATION_LEVEL.SecurityImpersonation
+TOKEN_TYPE_PRIMARY = 1  # TOKEN_TYPE.TokenPrimary
+TOKEN_ELEVATION_CLASS = 20  # TOKEN_INFORMATION_CLASS.TokenElevation
 PROC_THREAD_ATTRIBUTE_PARENT_PROCESS = 0x00020000
 ERROR_INSUFFICIENT_BUFFER = 122
 ERROR_NOT_ALL_ASSIGNED = 1300
@@ -402,6 +409,8 @@ KERNEL32.OpenThread.argtypes = [DWORD, BOOL, DWORD]
 KERNEL32.OpenThread.restype = HANDLE
 KERNEL32.GetExitCodeProcess.argtypes = [HANDLE, LPVOID]
 KERNEL32.GetExitCodeProcess.restype = BOOL
+KERNEL32.GetProcessTimes.argtypes = [HANDLE, LPVOID, LPVOID, LPVOID, LPVOID]
+KERNEL32.GetProcessTimes.restype = BOOL
 KERNEL32.TerminateProcess.argtypes = [HANDLE, DWORD]
 KERNEL32.TerminateProcess.restype = BOOL
 KERNEL32.IsWow64Process.argtypes = [HANDLE, LPVOID]
@@ -450,6 +459,22 @@ KERNEL32.Process32Next.argtypes = [HANDLE, LPVOID]
 KERNEL32.Process32Next.restype = BOOL
 KERNEL32.DeviceIoControl.argtypes = [HANDLE, DWORD, LPVOID, DWORD, LPVOID, DWORD, LPVOID, LPVOID]
 KERNEL32.DeviceIoControl.restype = BOOL
+KERNEL32.Sleep.argtypes = [DWORD]
+KERNEL32.Sleep.restype = None
+KERNEL32.SetLocalTime.argtypes = [LPVOID]
+KERNEL32.SetLocalTime.restype = BOOL
+KERNEL32.GetSystemInfo.argtypes = [LPVOID]
+KERNEL32.GetSystemInfo.restype = None
+KERNEL32.GlobalMemoryStatusEx.argtypes = [LPVOID]
+KERNEL32.GlobalMemoryStatusEx.restype = BOOL
+KERNEL32.QueryDosDeviceA.argtypes = [LPVOID, LPVOID, DWORD]
+KERNEL32.QueryDosDeviceA.restype = DWORD
+if hasattr(KERNEL32, "Wow64DisableWow64FsRedirection"):
+    KERNEL32.Wow64DisableWow64FsRedirection.argtypes = [POINTER(HANDLE)]
+    KERNEL32.Wow64DisableWow64FsRedirection.restype = BOOL
+if hasattr(KERNEL32, "Wow64RevertWow64FsRedirection"):
+    KERNEL32.Wow64RevertWow64FsRedirection.argtypes = [HANDLE]
+    KERNEL32.Wow64RevertWow64FsRedirection.restype = BOOL
 
 ADVAPI32.OpenSCManagerA.argtypes = [LPVOID, LPVOID, DWORD]
 ADVAPI32.OpenSCManagerA.restype = HANDLE
@@ -486,3 +511,9 @@ USER32.GetWindowThreadProcessId.restype = DWORD
 
 SHELL32.IsUserAnAdmin.argtypes = []
 SHELL32.IsUserAnAdmin.restype = BOOL
+SHELL32.SHGetFolderPathW.argtypes = [HWND, c_int, HANDLE, DWORD, PWSTR]
+SHELL32.SHGetFolderPathW.restype = c_long
+SHELL32.SHGetKnownFolderPath.argtypes = [LPVOID, DWORD, HANDLE, POINTER(PWSTR)]
+SHELL32.SHGetKnownFolderPath.restype = c_long
+SHELL32.SHAddToRecentDocs.argtypes = [DWORD, LPVOID]
+SHELL32.SHAddToRecentDocs.restype = None

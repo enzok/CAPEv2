@@ -22,14 +22,13 @@ from uuid import NAMESPACE_DNS, uuid3
 from lib.cuckoo.common.config import Config
 from lib.cuckoo.common.integrations.wildclient import WildFireClient
 from lib.cuckoo.common.integrations.zscalerclient import ZscalerClient
-from lib.cuckoo.common.path_utils import path_delete, path_exists
+from lib.cuckoo.common.path_utils import path_delete, path_exists, path_get_size, path_is_file
 from lib.cuckoo.common.saztopcap import saz_to_pcap
-from lib.cuckoo.common.utils import get_options, get_user_filename, sanitize_filename, store_temp_file
+from lib.cuckoo.common.utils import SampleHashReader, get_options, get_user_filename, sanitize_filename, store_temp_file
 from lib.cuckoo.common.web_utils import (
     download_file,
     download_from_3rdparty,
     downloader_services,
-    get_file_content,
     load_vms_exits,
     load_vms_tags,
     parse_request_arguments,
@@ -270,6 +269,7 @@ def _build_batch_tasks_info(request, task_ids):
             continue
 
         task = None
+        sha256 = ""
         with suppress(Exception):
             from sqlalchemy import select
 
@@ -281,11 +281,13 @@ def _build_batch_tasks_info(request, task_ids):
             if filtered_stmt is not base_stmt:
                 with db.session.begin():
                     task_row = db.session.scalars(filtered_stmt).first()
-                if task_row:
-                    task = task_row.to_dict()
+                    if task_row:
+                        task = task_row.to_dict()
+                        sha256 = getattr(getattr(task_row, "sample", None), "sha256", "") or ""
             else:
                 task_obj = db.view_task(tid, details=True)
                 if task_obj:
+                    sha256 = getattr(getattr(task_obj, "sample", None), "sha256", "") or ""
                     task = task_obj.to_dict() if hasattr(task_obj, "to_dict") else task_obj
 
         if not task:
@@ -294,8 +296,9 @@ def _build_batch_tasks_info(request, task_ids):
         raw_status = str(task.get("status", "pending"))
         status = "processing" if raw_status == "completed" else raw_status
         target = task.get("target") or ""
-        sample = task.get("sample") or {}
-        sha256 = sample.get("sha256", "") if isinstance(sample, dict) else getattr(sample, "sha256", "")
+        if not sha256:
+            sample = task.get("sample") or {}
+            sha256 = sample.get("sha256", "") if isinstance(sample, dict) else getattr(sample, "sha256", "")
         is_reported = raw_status in {"reported", "distributed_completed"}
         is_terminal = raw_status in _BATCH_TERMINAL_STATUSES
         if not is_terminal:
@@ -621,8 +624,13 @@ def index(request, task_id=None, resubmit_hash=None):
                     details["errors"].append({hash: "File not found on hdd for resubmission"})
                     continue
 
-                content = get_file_content(paths)
-                if not content:
+                source_path = None
+                for candidate in paths:
+                    candidate_str = candidate.decode() if isinstance(candidate, bytes) else candidate
+                    if path_exists(candidate_str) and path_is_file(candidate_str) and path_get_size(candidate_str) > 0:
+                        source_path = candidate_str
+                        break
+                if not source_path:
                     details["errors"].append({hash: f"Can't find {hash} on disk"})
                     continue
                 if opt_filename:
@@ -635,8 +643,13 @@ def index(request, task_id=None, resubmit_hash=None):
                         if task and task.target:
                             original_filename = sanitize_filename(os.path.basename(task.target))
                     filename = original_filename or sanitize_filename(hash)
-                path = store_temp_file(content, filename)
-                list_of_tasks.append((content, path, hash))
+                with open(source_path, "rb") as fh:
+                    reader = SampleHashReader(fh)
+                    path = store_temp_file(reader, filename)
+                if reader.bytes_read > 0:
+                    path_key = path.decode("utf-8", "replace") if isinstance(path, bytes) else path
+                    details.setdefault("precomputed_hashes", {})[path_key] = reader.digests()
+                list_of_tasks.append((None, path, hash))
 
         # Hack for resubmit first find all files and then put task as proper category
         if job_category and job_category in ("resubmit", "sample", "static", "pcap", "dlnexec", "downloading_service"):
@@ -715,7 +728,14 @@ def index(request, task_id=None, resubmit_hash=None):
 
         elif task_category == "static":
             for content, path, sha256 in list_of_tasks:
-                task_id = db.add_static(file_path=path, priority=priority, tlp=tlp, options=options, user_id=request.user.id or 0)
+                task_id = db.add_static(
+                    file_path=path,
+                    priority=priority,
+                    tlp=tlp,
+                    options=options,
+                    user_id=request.user.id or 0,
+                    precomputed_hashes=details.get("precomputed_hashes"),
+                )
                 if not task_id:
                     return render(request, "error.html", {"error": "We don't have static extractor for this"})
                 details["task_ids"] += task_id
@@ -735,12 +755,14 @@ def index(request, task_id=None, resubmit_hash=None):
                         details["errors"].append({os.path.basename(path): "Conversion from SAZ to PCAP failed."})
                         continue
 
+                path_key = path.decode("utf-8", "replace") if isinstance(path, bytes) else path
                 task_id = db.add_pcap(
                     file_path=path,
                     priority=priority,
                     tlp=tlp,
                     options=options,
                     user_id=request.user.id or 0,
+                    file_hashes=details.get("precomputed_hashes", {}).get(path_key),
                 )
                 if task_id:
                     details["task_ids"].append(task_id)
@@ -1146,11 +1168,10 @@ def status(request, task_id):
         "task_status": task.status,
     }
     if interactive and task.status == "running" and not stop_requested:
-        machine = db.view_machine_by_label(task.machine) if task.machine else None
-        if machine:
-            guest_ip = machine.ip
+        vm_label, guest_ip = _resolve_guac_vm(task_id, task)
+        if vm_label:
             session_id = uuid3(NAMESPACE_DNS, str(task_id)).hex[:16]
-            session_data = urlsafe_b64encode(f"{session_id}|{task.machine}|{guest_ip}".encode("utf8")).decode("utf8")
+            session_data = urlsafe_b64encode(f"{session_id}|{vm_label}|{guest_ip}".encode("utf8")).decode("utf8")
             response["session_data"] = session_data
 
     # Populate instant Tier-1 static file info on initial page load when enabled (skipped during 5s HTMX #status-card polls).
@@ -1164,6 +1185,23 @@ def status(request, task_id):
     return render(request, "submission/status.html", response)
 
 
+def _resolve_guac_vm(task_id, task):
+    """Resolve `(vm_label, guest_ip)` locally or via central-mode worker lookup."""
+    machine = db.view_machine_by_label(task.machine) if getattr(task, "machine", None) else None
+    if machine:
+        return machine.label, machine.ip
+    with suppress(Exception):
+        from lib.tenancy.storage.config import central_mode_config
+
+        if central_mode_config().enabled:
+            from lib.tenancy.storage.guac import worker_vm_for_task
+
+            w_label, w_ip = worker_vm_for_task(task_id)
+            if w_label:
+                return w_label, w_ip or ""
+    return None, None
+
+
 @conditional_login_required(login_required, settings.WEB_AUTHENTICATION)
 def remote_session(request, task_id):
     task = db.view_task(task_id)
@@ -1174,13 +1212,12 @@ def remote_session(request, task_id):
     session_data = ""
 
     if task.status == "running":
-        machine = db.view_machine_by_label(task.machine)
-        if not machine:
+        vm_label, guest_ip = _resolve_guac_vm(task_id, task)
+        if not vm_label:
             return render(request, "error.html", {"error": "Machine is not set for this task."})
-        guest_ip = machine.ip
         machine_status = True
         session_id = uuid3(NAMESPACE_DNS, str(task_id)).hex[:16]
-        session_data = urlsafe_b64encode(f"{session_id}|{machine.label}|{guest_ip}".encode("utf8")).decode("utf8")
+        session_data = urlsafe_b64encode(f"{session_id}|{vm_label}|{guest_ip}".encode("utf8")).decode("utf8")
 
     return render(
         request,
