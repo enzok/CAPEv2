@@ -33,7 +33,7 @@ import (
 )
 
 const (
-	AgentVersion   = "0.25"
+	AgentVersion   = "0.27"
 	Base64Encoding = "base64"
 
 	// Uploaded files larger than this are spilled to a temporary file (same as agent.py).
@@ -302,6 +302,7 @@ func (u *upload) moveTo(dest string) error {
 	}
 	if err := os.Rename(u.path, dest); err == nil {
 		u.path = ""
+		setDefaultFileMode(dest)
 		return nil
 	}
 	// Different volume: fall back to copying.
@@ -610,7 +611,7 @@ func handleGetStatus(w http.ResponseWriter, r *agentRequest) {
 	defer state.Unlock()
 
 	p := state.AsyncSubprocess
-	if state.Status == StatusComplete || p == nil {
+	if TerminalStatuses[state.Status] || p == nil {
 		jsonSuccess(w, "Analysis status", map[string]interface{}{
 			"status":      state.Status,
 			"description": state.Description,

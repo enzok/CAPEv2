@@ -4,9 +4,25 @@ package main
 
 import (
 	"net/http"
+	"os"
 	"os/exec"
 	"runtime"
+	"syscall"
 )
+
+// defaultFileMode is 0666 minus the umask, read once at startup: syscall.Umask
+// is process-wide, so toggling it per request would race with other file creates.
+var defaultFileMode = func() os.FileMode {
+	m := syscall.Umask(0)
+	syscall.Umask(m)
+	return 0o666 &^ os.FileMode(m)
+}()
+
+// setDefaultFileMode gives a renamed spill file (created 0600) the mode a newly
+// created file would get, like agent.py's _SpilledTempFile.move_to.
+func setDefaultFileMode(path string) {
+	os.Chmod(path, defaultFileMode)
+}
 
 func IsAdmin() bool {
 	return false // Simplification for non-windows or non-root

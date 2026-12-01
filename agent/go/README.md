@@ -1,6 +1,3 @@
-### Do not use it yet!
-* Once it will be ready this header will be removed and changelog.md will be updated!
-
 # CAPE Agent (Go Port)
 
 This is a Golang port of the CAPE Sandbox Agent. It is designed to be a drop-in replacement for the Python agent, offering better performance, zero dependencies (no Python installation required to *run* the agent), and improved stealth.
@@ -64,7 +61,7 @@ Flags:
 ## Features
 - **Zero Dependency**: Runs as a standalone binary.
 - **Stealth**: Can be renamed to anything (e.g., `svchost.exe`).
-- **Compatibility**: Implements the full CAPE Agent API (v0.25), plus `/push` and `/update`.
+- **Compatibility**: Implements the full CAPE Agent API (v0.27), plus `/push` and `/update`.
 - **Python Execution**: executing `.py` analysis scripts requires a Python install (see `-python`).
 
 ## Dev Notes

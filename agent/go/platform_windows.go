@@ -48,6 +48,9 @@ func ApplyMkdtempPermissions(path string) {
 	cmd.Run()
 }
 
+// setDefaultFileMode is a no-op: Windows files inherit ACLs, not a umask.
+func setDefaultFileMode(path string) {}
+
 // shellCommand runs command through cmd.exe the way Python's
 // subprocess.Popen(shell=True) does: `%ComSpec% /c "command"`.
 func shellCommand(command string) *exec.Cmd {
