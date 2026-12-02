@@ -401,7 +401,8 @@ class MongoDB(Report):
         gc.collect()
 
         # Add this line to debug the report size
-        log.debug("Report key sizes for task %s: %s", report["info"]["id"], self.debug_dict_size(report))
+        if log.isEnabledFor(logging.DEBUG):
+            log.debug("Report key sizes for task %s: %s", report["info"]["id"], self.debug_dict_size(report))
 
         # Store the report and retrieve its object id.
         try:
