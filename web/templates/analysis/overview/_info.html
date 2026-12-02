@@ -1,4 +1,3 @@
-{% load analysis_tags %}
 <section id="information" class="mb-4">
 
     <!-- Detections Badge Container -->
@@ -211,30 +210,7 @@
         </div>
     </div>
 
-    <div id="info-js-log" class="collapse mb-3">
-        <div class="card card-body bg-dark text-white border-secondary">
-            <div class="d-flex justify-content-between align-items-center mb-2">
-                <h6 class="card-title text-white-50 mb-0">JS Log</h6>
-                <a href="{% url 'file' 'js_log' id 'js_console_log' %}" class="btn btn-sm btn-outline-light"><i class="fas fa-download me-1"></i> Download Full Log</a>
-            </div>
-            {% if analysis.js_log.buffers %}
-            <div class="mb-2">
-                <span class="text-white-50 small">TCP buffers:</span>
-                {% for buf in analysis.js_log.buffers %}
-                <a href="{% url 'file' 'dropped' id buf.sha256 %}" class="badge bg-secondary text-decoration-none me-1" title="{{ buf.stream }}">{{ buf.sha256|slice:':12' }} ({{ buf.bytes }} B)</a>
-                {% endfor %}
-            </div>
-            {% endif %}
-            {% if analysis.js_log.events %}
-            <pre class="mb-0 small">{% for event in analysis.js_log.events %}{{ event|format_js_event }}{% if not forloop.last %}
-
-{% endif %}{% endfor %}</pre>
-            {% else %}
-            <pre class="mb-0 small">{{analysis.js_log.log}}</pre>
-            {% endif %}
-        </div>
-    </div>
-
+    {% include "fork/_info_js_log.html" %}
 </section>
 
 <!-- Machine Details Card -->
@@ -273,22 +249,4 @@
         </div>
     </section>
 {% endif %}
-
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
-        if (typeof bootstrap !== 'undefined' && bootstrap.Popover) {
-            var popoverTriggerList = [].slice.call(document.querySelectorAll('[data-bs-toggle="popover"]'))
-            var popoverList = popoverTriggerList.map(function (popoverTriggerEl) {
-                return new bootstrap.Popover(popoverTriggerEl)
-            })
-        } else {
-            console.warn("Bootstrap Popover not found. Ensure Bootstrap's JavaScript is loaded.");
-        }
-    });
-</script>
-<style>
-    .detection-popover .popover-body,
-    .detection-popover .popover-body pre {
-        user-select: text;
-    }
-</style>
+{% include "fork/_info_detection_popover.html" %}
