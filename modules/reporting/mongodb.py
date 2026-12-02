@@ -17,7 +17,7 @@ from modules.reporting.report_doc import ensure_valid_utf8, get_json_document, i
 from lib.cuckoo.common.config import Config
 
 try:
-    from pymongo.errors import InvalidDocument, OperationFailure
+    from pymongo.errors import DocumentTooLarge, InvalidDocument, OperationFailure
 
     from dev_utils.mongodb import (
         mongo_collection_names,
@@ -92,6 +92,9 @@ class MongoDB(Report):
 
     @staticmethod
     def _is_doc_too_large(exc):
+        # pymongo rejects oversized documents client-side before the server sees them
+        if isinstance(exc, DocumentTooLarge):
+            return True
         if isinstance(exc, OperationFailure) and getattr(exc, "code", None) in (10334, 15):
             return True
         msg = str(exc)
@@ -173,7 +176,7 @@ class MongoDB(Report):
             if not self._is_doc_too_large(exc):
                 raise
 
-        if field_path not in CHUNKABLE_NON_QUERY_FIELDS:
+        if not self.options.get("chunk_large_docs", True) or field_path not in CHUNKABLE_NON_QUERY_FIELDS:
             raise first_exc
 
         pointer = self._build_chunk_pointer(task_id=task_id, dotted_path=field_path, value=value)
@@ -293,7 +296,7 @@ class MongoDB(Report):
                             obj_id=obj_id, task_id=task_id, field_path=key, value=report[key]
                         )
                     except (InvalidDocument, OperationFailure) as exc:
-                        if not self._is_doc_too_large(exc):
+                        if not self._is_doc_too_large(exc) or not self.options.get("chunk_large_docs", True):
                             raise
                         processtree = report[key].get("processtree")
                         if processtree is None:

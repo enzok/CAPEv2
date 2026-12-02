@@ -66,3 +66,27 @@ def test_chunking_on_moves_largest_section_to_chunks(db):
     assert b"".join(part["data"] for part in db["analysis_chunks"]).count(b"A" * 10000) == 3
     assert doc["network"]["hosts"] == ["1.2.3.4"]
 
+
+def test_field_update_chunks_on_client_side_too_large(monkeypatch):
+    updates, chunks = [], []
+
+    def update_one(coll, query, update, **kwargs):
+        if len(BSON.encode(update)) > LIMIT:
+            raise DocumentTooLarge("BSON document too large")
+        updates.append(update)
+
+    monkeypatch.setattr(mongodb_mod, "mongo_update_one", update_one)
+    monkeypatch.setattr(mongodb_mod, "mongo_insert_one", lambda coll, doc: chunks.append(doc) or SimpleNamespace(inserted_id=len(chunks)))
+    monkeypatch.setattr(mongodb_mod, "mongo_delete_many", lambda coll, query: None)
+
+    reporter = mongodb_mod.MongoDB()
+    reporter.options = {"chunk_large_docs": False}
+    with pytest.raises(DocumentTooLarge):
+        reporter._set_analysis_field_with_chunk_fallback(obj_id=1, task_id=4242, field_path="strings", value=["A" * 10000] * 3)
+    assert chunks == []
+
+    reporter.options = {"chunk_large_docs": True}
+    reporter._set_analysis_field_with_chunk_fallback(obj_id=1, task_id=4242, field_path="strings", value=["A" * 10000] * 3)
+    assert updates[0]["$set"]["strings"]["__chunked__"] is True
+    assert chunks
+
