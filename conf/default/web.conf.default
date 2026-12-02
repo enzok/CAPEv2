@@ -336,6 +336,12 @@ enabled = no
 # Show submitting user column on analysis list (requires WEB_AUTHENTICATION)
 enabled = no
 
+[submitter]
+# Record the logged-in user's name in the task options as submitter=<username> at
+# submission time; shown on the analysis overview and searchable with "submitter:".
+# Separate from [display_submitter], which only displays the task owner.
+enabled = no
+
 [display_authenticode]
 # Show Authenticode certificate chain card on the analysis overview tab
 enabled = no
