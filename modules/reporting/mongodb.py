@@ -431,6 +431,51 @@ class MongoDB(Report):
             if self.options.get("chunk_large_docs", True):
                 log.warning("Large analysis document detected; switching to chunked storage: %s", e)
                 self._insert_analysis_non_lossy(report)
+            elif self.options.get("fix_large_docs"):
+                parent_key, psize = self.debug_dict_size(report)[0]
+                log.warning("Largest parent key: %s (%d MB)", parent_key, int(psize) // MEGABYTE)
+                # Delete the problem keys and check for more
+                error_saved = True
+                size_filter = MONGOSIZELIMIT
+                while error_saved:
+                    if isinstance(report, list):
+                        report = report[0]
+                    try:
+                        if isinstance(report[parent_key], list):
+                            if parent_key == "strings":
+                                del report["strings"]
+                                parent_key, psize = self.debug_dict_size(report)[0]
+                                continue
+                            else:
+                                for j, parent_dict in enumerate(report[parent_key]):
+                                    child_key, csize = self.debug_dict_size(parent_dict)[0]
+                                    if csize > size_filter:
+                                        log.warning("results['%s']['%s'] deleted due to size: %s", parent_key, child_key, csize)
+                                        del report[parent_key][j][child_key]
+                        else:
+                            child_key, csize = self.debug_dict_size(report[parent_key])[0]
+                            if csize > size_filter:
+                                log.warning("results['%s']['%s'] deleted due to size: %s", parent_key, child_key, csize)
+                                del report[parent_key][child_key]
+                        try:
+                            mongo_insert_one("analysis", report)
+                            error_saved = False
+                        except InvalidDocument as e:
+                            if str(e).startswith("documents must have only string keys"):
+                                log.error("Search bug in your modifications - you got an dictionary key as int, should be string")
+                                log.error(str(e))
+                                return
+                            else:
+                                parent_key, psize = self.debug_dict_size(report)[0]
+                                log.error(str(e))
+                                log.warning("Largest parent key: %s (%d MB)", parent_key, int(psize) // MEGABYTE)
+                                size_filter -= MEGABYTE
+                    except Exception as e:
+                        log.error("Failed to delete child key: %s", e)
+                        error_saved = False
+
+                if error_saved:
+                    log.error("Failed to insert report into MongoDB even after attempting to fix large documents for Task %s", report["info"]["id"])
             else:
                 raise CuckooReportError(
                     f"Failed to insert MongoDB report for task {report['info']['id']}: {e}"
