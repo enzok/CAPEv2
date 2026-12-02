@@ -29,6 +29,7 @@ def test_admin_can_search_any_owner(queries):
 
 def test_user_can_search_own_tasks(queries, monkeypatch):
     # With TLP red hidden from public searches the owner match is kept inside the TLP $and.
+    monkeypatch.setitem(web_utils.web_cfg.general, "public_searches", True)
     monkeypatch.setitem(web_utils.web_cfg.tlp, "public_red", False)
     web_utils.perform_search("submitter", "alice", user_id=7, privs=False)
     assert len(queries) == 1
@@ -50,3 +51,10 @@ def test_own_search_survives_private_searches(queries, monkeypatch):
     monkeypatch.setitem(web_utils.web_cfg.general, "public_searches", False)
     web_utils.perform_search("submitter", "alice", user_id=7, privs=False)
     assert queries == [{"info.user_id": 7}]
+
+
+@pytest.mark.django_db
+def test_user_id_by_username_reads_django_users(django_user_model):
+    user = django_user_model.objects.create_user(username="carol", password="x")
+    assert web_utils._user_id_by_username("carol") == user.id
+    assert web_utils._user_id_by_username("nobody") == 0
