@@ -36,9 +36,9 @@
 {# threatintel-host-tags-v1 END #}
                     </td>
                     <td>{{host.country_name}}</td>
-                    {% if host.asn %}
-                        <td><a href="/analysis/search/asn:{{host.asn}}/"><span title="{{host.asn_name}}" style="font-weight: bold;">{{host.asn}}</span></a></td>
-                    {% endif %}
+                    <td>
+                        {% if host.asn %}<a href="/analysis/search/asn:{{host.asn}}/"><span title="{{host.asn_name}}" style="font-weight: bold;">{{host.asn}}</span></a>{% else %}<span class="text-muted">-</span>{% endif %}
+                    </td>
                     {% if settings.NETWORK_PROC_MAP %}
                         <td>
                             {% if host.processes %}
