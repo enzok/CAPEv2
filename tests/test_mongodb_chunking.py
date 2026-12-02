@@ -1,5 +1,6 @@
 """Oversized reports: MongoDB.run() must store them (chunked or lossy) instead of dropping them."""
 
+import json
 from types import SimpleNamespace
 
 import pytest
@@ -89,4 +90,57 @@ def test_field_update_chunks_on_client_side_too_large(monkeypatch):
     reporter._set_analysis_field_with_chunk_fallback(obj_id=1, task_id=4242, field_path="strings", value=["A" * 10000] * 3)
     assert updates[0]["$set"]["strings"]["__chunked__"] is True
     assert chunks
+
+
+def project(doc, projection):
+    """MongoDB inclusion projection over nested dicts (no arrays), enough for these tests."""
+    out = {}
+    for key in projection:
+        if key == "_id":
+            continue
+        src, dst, parts = doc, out, key.split(".")
+        for part in parts[:-1]:
+            if not isinstance(src.get(part), dict):
+                break
+            src, dst = src[part], dst.setdefault(part, {})
+        else:
+            if parts[-1] in src:
+                dst[parts[-1]] = src[parts[-1]]
+    return out
+
+
+@pytest.fixture
+def results_db(monkeypatch):
+    import dev_utils.mongo_hooks  # noqa: F401 - registers the rehydrate hooks
+    import dev_utils.mongodb as dm
+
+    raw = json.dumps({"hosts": ["1.2.3.4"], "dns": ["a.example"]}).encode()
+    chunks = [{"_id": 10, "seq": 0, "data": raw[:20]}, {"_id": 11, "seq": 1, "data": raw[20:]}]
+    pointer = {"__chunked__": True, "collection": "analysis_chunks", "parts": [10, 11], "path": "network"}
+    docs = {
+        1: {"info": {"id": 1}, "network": pointer},
+        2: {"info": {"id": 2}, "network": {"hosts": ["5.6.7.8"], "dns": ["b.example"]}},
+    }
+    db = SimpleNamespace(
+        analysis=SimpleNamespace(find_one=lambda query, projection, **kw: project(docs[query["info.id"]], projection)),
+        analysis_chunks=SimpleNamespace(find=lambda query, **kw: [c for c in chunks if c["_id"] in query["_id"]["$in"]]),
+    )
+    monkeypatch.setattr(dm, "results_db", db)
+    return dm
+
+
+def test_subpath_projection_of_chunked_section_is_rehydrated(results_db):
+    doc = results_db.mongo_find_one("analysis", {"info.id": 1}, {"network.hosts": 1, "_id": 0})
+    assert doc["network"]["hosts"] == ["1.2.3.4"]
+
+
+def test_subpath_projection_of_plain_section_is_unchanged(results_db):
+    doc = results_db.mongo_find_one("analysis", {"info.id": 2}, {"network.hosts": 1, "_id": 0})
+    assert doc == {"network": {"hosts": ["5.6.7.8"]}}
+
+
+def test_exclusion_projection_is_left_alone():
+    import dev_utils.mongodb as dm
+
+    assert dm._project_chunk_pointers({"behavior.processes.calls": 0}) == {"behavior.processes.calls": 0}
 
