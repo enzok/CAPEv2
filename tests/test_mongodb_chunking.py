@@ -144,3 +144,38 @@ def test_exclusion_projection_is_left_alone():
 
     assert dm._project_chunk_pointers({"behavior.processes.calls": 0}) == {"behavior.processes.calls": 0}
 
+
+def test_admin_remove_deletes_calls_of_chunked_processes(monkeypatch):
+    import runpy
+    import sys
+
+    import pymongo
+
+    import dev_utils.mongodb as dm
+    from lib.cuckoo.common.config import Config
+
+    raw = json.dumps([{"calls": ["0" * 24, "1" * 24]}]).encode()
+    pointer = {"__chunked__": True, "collection": "analysis_chunks", "parts": [10], "path": "behavior.processes"}
+    deleted = {"calls": [], "analysis_chunks": [], "analysis": []}
+    db = SimpleNamespace(
+        analysis=SimpleNamespace(
+            find=lambda query, projection: [{"_id": "2" * 24, "behavior": {"processes": dict(pointer)}}],
+            delete_one=lambda query: deleted["analysis"].append(query),
+        ),
+        analysis_chunks=SimpleNamespace(
+            find=lambda query, **kw: [{"_id": 10, "seq": 0, "data": raw}],
+            delete_many=lambda query: deleted["analysis_chunks"].append(query),
+        ),
+        calls=SimpleNamespace(delete_one=lambda query: deleted["calls"].append(query)),
+    )
+    monkeypatch.setitem(Config("reporting").mongodb, "enabled", True)
+    monkeypatch.setitem(Config("reporting").elasticsearchdb, "enabled", False)
+    monkeypatch.setattr(pymongo, "MongoClient", lambda *a, **k: {Config("reporting").mongodb.db: db})
+    monkeypatch.setattr(dm, "results_db", db)
+    monkeypatch.setattr(sys, "argv", ["admin.py", "4242"])
+
+    runpy.run_path("utils/admin.py")
+    assert len(deleted["calls"]) == 2
+    assert deleted["analysis_chunks"] == [{"task_id": 4242}]
+    assert len(deleted["analysis"]) == 1
+
