@@ -1,0 +1,20 @@
+{% if file.goresolver %}
+    <div class="collapse mb-3" id="goresolver_{{file.sha256}}">
+        <div class="card bg-dark border-secondary text-white">
+            <div class="card-header"><h6 class="mb-0 text-white-50">GoResolver</h6></div>
+            <div class="card-body">
+                {% include "analysis/generic/_goresolver.html" with goresolver=file.goresolver %}
+            </div>
+        </div>
+    </div>
+{% endif %}
+{% if file.rustresolver %}
+    <div class="collapse mb-3" id="rustresolver_{{file.sha256}}">
+        <div class="card bg-dark border-secondary text-white">
+            <div class="card-header"><h6 class="mb-0 text-white-50">RustResolver</h6></div>
+            <div class="card-body">
+                {% include "analysis/generic/_rustresolver.html" with rustresolver=file.rustresolver %}
+            </div>
+        </div>
+    </div>
+{% endif %}

@@ -1,0 +1,10 @@
+{% if config.goresolver %}
+    {% if file.goresolver %}
+        <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#goresolver_{{file.sha256}}">GoResolver</a>
+    {% endif %}
+{% endif %}
+{% if config.rustresolver %}
+    {% if file.rustresolver %}
+        <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#rustresolver_{{file.sha256}}">RustResolver</a>
+    {% endif %}
+{% endif %}

@@ -1,4 +1,4 @@
-{% load key_tags analysis_tags %}
+{% load key_tags %}
 
 <div id="file-info-{{file.sha256}}" class="card bg-dark border-secondary mb-3">
     <div class="card-header border-secondary d-flex justify-content-between align-items-center">
@@ -424,17 +424,7 @@
                 {% endif %}
             {% endif %}
 
-            {% if config.goresolver %}
-                {% if file.goresolver %}
-                    <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#goresolver_{{file.sha256}}">GoResolver</a>
-                {% endif %}
-            {% endif %}
-            {% if config.rustresolver %}
-                {% if file.rustresolver %}
-                    <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#rustresolver_{{file.sha256}}">RustResolver</a>
-                {% endif %}
-            {% endif %}
-
+            {% include "fork/_file_info_resolver_buttons.html" %}
             {% if config.bingraph %}
                 {% if not graphs.bingraph.content|getkey:file.sha256 and on_demand.bingraph %}
                     <a class="btn btn-sm btn-secondary me-2 mb-2" 
@@ -498,18 +488,7 @@
                     <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#selfextract_{{file.sha256}}_{{name|slugify}}">Extracted: {{name}}</a>
                 {% endfor %}
             {% endif %}
-
-            {% if file.wildfire %}
-                <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#wildfire_{{file.sha256}}">Wildfire</a>
-            {% endif %}
-
-            {% if file.zscaler %}
-                <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#zscaler_{{file.sha256}}">Zscaler</a>
-            {% endif %}
-
-            {% if file.binlex %}
-                <a class="btn btn-sm btn-outline-danger me-2 mb-2" data-bs-toggle="collapse" href="#binlex_{{file.sha256}}"><i class="fas fa-dna me-1"></i> Binlex ({{file.binlex.traits|length}})</a>
-            {% endif %}
+            {% include "fork/_file_info_vendor_buttons.html" %}
         </div>
     </div>
     {% endif %}
@@ -676,27 +655,7 @@
         {% if file.office %} <div class="collapse mb-3" id="office_{{file.sha256}}"> {% include "analysis/generic/_office.html" %}</div>{% endif %}
         {% if file.office.XLMMacroDeobfuscator %} <div class="collapse mb-3" id="xlmmacro_{{file.sha256}}"> {% include "analysis/generic/_xlmmacro.html" %}</div>{% endif %}
         {% if file.floss %} <div class="collapse mb-3" id="floss_{{file.sha256}}"> {% include "analysis/generic/_floss.html" %}</div>{% endif %}
-
-        {% if file.goresolver %}
-            <div class="collapse mb-3" id="goresolver_{{file.sha256}}">
-                <div class="card bg-dark border-secondary text-white">
-                    <div class="card-header"><h6 class="mb-0 text-white-50">GoResolver</h6></div>
-                    <div class="card-body">
-                        {% include "analysis/generic/_goresolver.html" with goresolver=file.goresolver %}
-                    </div>
-                </div>
-            </div>
-        {% endif %}
-        {% if file.rustresolver %}
-            <div class="collapse mb-3" id="rustresolver_{{file.sha256}}">
-                <div class="card bg-dark border-secondary text-white">
-                    <div class="card-header"><h6 class="mb-0 text-white-50">RustResolver</h6></div>
-                    <div class="card-body">
-                        {% include "analysis/generic/_rustresolver.html" with rustresolver=file.rustresolver %}
-                    </div>
-                </div>
-            </div>
-        {% endif %}
+        {% include "fork/_file_info_resolver_panels.html" %}
         {% if file.msi %} <div class="collapse mb-3" id="msi_{{file.sha256}}"> {% include "analysis/generic/_msi.html" %}</div></br>{% endif %}
 
         {% if graphs.bingraph.enabled and graphs.bingraph.content|getkey:file.sha256 %}
@@ -704,8 +663,6 @@
                 <div class="card-body text-center">{{ graphs.bingraph.content|getkey:file.sha256|safe }}</div>
             </div>
         {% endif %}
-        {% if file.wildfire %} <div class="collapse mb-3" id="wildfire_{{file.sha256}}"> {% include "analysis/generic/_wildfire.html" %}</div>{% endif %}
-        {% if file.zscaler %} <div class="collapse mb-3" id="zscaler_{{file.sha256}}"> {% include "analysis/generic/_zscaler.html" %}</div>{% endif %}
-        {% if file.binlex %} <div class="collapse mb-3" id="binlex_{{file.sha256}}"> {% include "analysis/generic/_binlex.html" %}</div>{% endif %}
+        {% include "fork/_file_info_vendor_panels.html" %}
     </div>
 </div>
