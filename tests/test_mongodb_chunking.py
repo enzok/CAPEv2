@@ -205,3 +205,17 @@ def test_admin_remove_deletes_calls_of_chunked_processes(monkeypatch):
     assert deleted["analysis_chunks"] == [{"task_id": 4242}]
     assert len(deleted["analysis"]) == 1
 
+
+def test_other_operation_failure_is_logged_not_swallowed(db, monkeypatch, caplog):
+    from pymongo.errors import OperationFailure
+
+    stages = []
+    monkeypatch.setattr(hooks_mod, "run_report_hooks", lambda report, task=None, stage=None: stages.append(stage))
+    monkeypatch.setattr(mongodb_mod, "mongo_insert_one", lambda coll, doc: (_ for _ in ()).throw(OperationFailure("not primary", code=10107)))
+
+    reporter = mongodb_mod.MongoDB()
+    reporter.options = {}
+    reporter.run({"info": {"id": 4242}})
+
+    assert "Failed to store report in MongoDB for Task 4242" in caplog.text
+    assert "post_mongodb" not in stages

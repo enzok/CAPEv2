@@ -428,6 +428,9 @@ class MongoDB(Report):
                     if "behavior" in report and isinstance(report["behavior"], dict):
                         report["behavior"]["processtree"] = []
                     mongo_insert_one("analysis", report)
+            else:
+                log.exception("Failed to store report in MongoDB for Task %s: %s", report["info"]["id"], e)
+                return
         except InvalidDocument as e:
             if str(e).startswith("cannot encode object") or "must not contain" in str(e):
                 self.loop_saver(report)
