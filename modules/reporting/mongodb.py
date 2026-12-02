@@ -20,7 +20,6 @@ try:
     from pymongo.errors import DocumentTooLarge, InvalidDocument, OperationFailure
 
     from dev_utils.mongodb import (
-        mongo_collection_names,
         mongo_delete_data,
         mongo_delete_many,
         mongo_find_one,
@@ -236,8 +235,6 @@ class MongoDB(Report):
             return True
         except Exception:
             if created:
-                from dev_utils.mongodb import mongo_delete_many
-
                 mongo_delete_many(ANALYSIS_CHUNKS_COLL, {"_id": {"$in": created}})
             raise
 

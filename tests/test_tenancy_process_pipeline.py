@@ -17,7 +17,6 @@ def _mongo(monkeypatch, inserted, dump_iocs=False):
     import modules.reporting.mongodb as m
 
     monkeypatch.setattr(m, "HAVE_MONGO", True)
-    monkeypatch.setattr(m, "mongo_collection_names", lambda: ["cuckoo_schema"])
     monkeypatch.setattr(m, "mongo_find_one", lambda *a, **k: {"version": m.MongoDB.SCHEMA_VERSION})
     monkeypatch.setattr(m, "mongo_delete_data", lambda ids: None)
     monkeypatch.setattr(m, "insert_calls", lambda report, mongodb: [])
