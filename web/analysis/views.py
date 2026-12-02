@@ -2977,7 +2977,6 @@ def report(request, task_id):
             "network.hosts": 1,
             "reversinglabs": 1,
             "tcr_config_lookup": 1,
-            "url_analysis": 1,
             "genai": 1,
             "genai_summary": 1,
             "genai_status": 1,
@@ -4733,13 +4732,6 @@ def on_demand(request, service: str, task_id: str, category: str, sha256):
                         )
                     },
                     status=413,
-                )
-            except Exception:
-                return render(
-                    request,
-                    "error.html",
-                    {"error": f"Failed to store generated {service} data."},
-                    status=500,
                 )
         del details
 
