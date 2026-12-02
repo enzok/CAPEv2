@@ -389,7 +389,7 @@ class Pcap:
             # We add external IPs to the list, only the first time
             # we see them and if they're the destination of the
             # first packet they appear in.
-            if not self._is_private_ip(ip) or ip == self.options.inetsim_ip:
+            if not self._is_private_ip(ip) or ip == self.options.get("inetsim_ip"):
                 self.unique_hosts.append(ip)
                 self.ip_n_ports.setdefault(ip, []).append(connection["dport"])
 
@@ -600,7 +600,7 @@ class Pcap:
                 for reject in dns_passlist_re:
                     if reject.search(query["request"]):
                         for addip in query["answers"]:
-                            if addip["type"] in ("A", "AAAA") and not self.options.inetsim_ip:
+                            if addip["type"] in ("A", "AAAA") and not self.options.get("inetsim_ip"):
                                 ip_passlist.add(addip["data"])
                         return True
 
@@ -611,7 +611,7 @@ class Pcap:
                 if reqtuple not in self.dns_requests:
                     self.dns_requests[reqtuple] = query
                 new_answers = {(i["type"], i["data"]) for i in query["answers"]}
-                if not self.options.inetsim_ip:
+                if not self.options.get("inetsim_ip"):
                     new_answers = new_answers - self.dns_answers
 
                 self.dns_answers.update(new_answers)

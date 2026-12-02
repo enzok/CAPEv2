@@ -2,6 +2,7 @@
 # This file is part of Cuckoo Sandbox - http://www.cuckoosandbox.org
 # See the file 'docs/LICENSE' for copying permission.
 
+import copy
 import importlib
 import inspect
 import json
@@ -316,12 +317,11 @@ class RunProcessing:
         if not options.enabled:
             return None
 
-        # Get server ip if task route is inetsim
-        if "inetsim_ip" not in options:
-            task_info = db.view_task(self.task["id"])
-            if task_info:
-                if task_info.route == "inetsim":
-                    options["inetsim_ip"] = routing_cfg.inetsim.server
+        # Get server ip if task route is inetsim. Set it on a copy: options is the shared,
+        # cached config section, so writing to it would leak inetsim_ip into later tasks.
+        if self.task.get("route") == "inetsim":
+            options = copy.copy(options)
+            options["inetsim_ip"] = routing_cfg.inetsim.server
 
         # Check if the module is platform specific, such as strace, to prevent
         # break processing.
