@@ -346,9 +346,34 @@ def _cleanup_chunk_orphans_for_field(task_id: int, field_path: str, keep_part_id
     mongo_delete_many(ANALYSIS_CHUNKS_COLL, query)
 
 
+def _chunked_parent_section(doc_id, field_path: str, value):
+    """$set on a sub-path of a chunked section lands inside the pointer and is lost on rehydration.
+    If a parent of field_path is chunked, return that parent's path and its rehydrated content with
+    value applied, so the whole section is rewritten; otherwise return field_path and value unchanged.
+    """
+    from dev_utils.mongo_hooks import _is_chunk_pointer, _rehydrate_chunk_pointer
+
+    parts = field_path.split(".")
+    if len(parts) == 1:
+        return field_path, value
+    projection = {".".join(parts[:i] + [f]): 1 for i in range(1, len(parts)) for f in ("__chunked__", "collection", "parts")}
+    node = mongo_find_one("analysis", {"_id": ObjectId(doc_id)}, projection, no_hooks=True) or {}
+    for i in range(1, len(parts)):
+        node = node.get(parts[i - 1]) if isinstance(node, dict) else None
+        if _is_chunk_pointer(node):
+            section = _rehydrate_chunk_pointer(node)
+            parent = section
+            for part in parts[i:-1]:
+                parent = parent.setdefault(part, {})
+            parent[parts[-1]] = value
+            return ".".join(parts[:i]), section
+    return field_path, value
+
+
 def _safe_update_analysis_field(doc_id, task_id: int, field_path: str, value):
     from dev_utils.mongo_hooks import normalize_files
 
+    field_path, value = _chunked_parent_section(doc_id, field_path, value)
     dummy_report = {"info": {"id": task_id}}
     if field_path == "target.file":
         dummy_report["target"] = {"file": value}
@@ -4605,7 +4630,8 @@ def on_demand(request, service: str, task_id: str, category: str, sha256):
 
     if details is not False:
         # Use no_hooks=True to avoid running heavy hooks just to get the _id for update
-        projection = {"_id": 1, category: 1}
+        # Read target.file through "target": a sub-path of a chunked target comes back empty
+        projection = {"_id": 1, category.split(".")[0]: 1}
         if service == "kesakode":
             projection["similarity"] = 1
         buf = (
