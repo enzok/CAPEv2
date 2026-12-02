@@ -19,9 +19,7 @@
         {% if settings.NETWORK_PROC_MAP %}
             <td>
                 {% if irc.process_name %}
-                    <span class="badge bg-warning text-dark">
-                        {{ irc.process_name }}{% if irc.process_id %} ({{ irc.process_id }}){% endif %}
-                    </span>
+                    <span class="badge bg-warning text-dark">{{ irc.process_name }}{% if irc.process_id %} ({{ irc.process_id }}){% endif %}</span>
                 {% else %}
                     <span class="text-muted">-</span>
                 {% endif %}

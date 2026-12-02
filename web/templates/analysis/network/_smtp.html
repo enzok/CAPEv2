@@ -46,9 +46,7 @@
         {% if settings.NETWORK_PROC_MAP %}
             <td>
                 {% if req.process_name %}
-                    <span class="badge bg-warning text-dark">
-                        {{ req.process_name }}{% if req.process_id %} ({{ req.process_id }}){% endif %}
-                    </span>
+                    <span class="badge bg-warning text-dark">{{ req.process_name }}{% if req.process_id %} ({{ req.process_id }}){% endif %}</span>
                 {% else %}
                     <span class="text-muted">-</span>
                 {% endif %}
@@ -73,9 +71,7 @@
         {% if settings.NETWORK_PROC_MAP %}
             <td>
                 {% if req.process_name %}
-                    <span class="badge bg-warning text-dark">
-                        {{ req.process_name }}{% if req.process_id %} ({{ req.process_id }}){% endif %}
-                    </span>
+                    <span class="badge bg-warning text-dark">{{ req.process_name }}{% if req.process_id %} ({{ req.process_id }}){% endif %}</span>
                 {% else %}
                     <span class="text-muted">-</span>
                 {% endif %}
