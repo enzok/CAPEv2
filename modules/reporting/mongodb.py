@@ -209,12 +209,13 @@ class MongoDB(Report):
                         sized.append((sec_size, path, value))
 
                 if not sized:
-                    log.error(
+                    log.warning(
                         "Report for task %s is too large (%s bytes), but no chunkable sections remain to be processed.",
                         task_id,
                         self._bson_size(report),
                     )
-                    raise CuckooReportError("Report too large and no chunkable section remains")
+                    # Keep the chunks: run() can still trim the rest with fix_large_docs.
+                    return False
 
                 log.debug("Large report chunking candidates for task %s (current size: %s bytes):", task_id, self._bson_size(report))
                 for s, p, _ in sorted(sized, key=lambda x: x[0], reverse=True):
@@ -232,6 +233,7 @@ class MongoDB(Report):
                     raise CuckooReportError(f"Failed chunking section: {path}")
 
             mongo_insert_one("analysis", report)
+            return True
         except Exception:
             if created:
                 from dev_utils.mongodb import mongo_delete_many
@@ -432,10 +434,11 @@ class MongoDB(Report):
                 run_report_hooks(report, task=self.task, stage="post_mongodb")
                 return
 
+            stored = False
             if self.options.get("chunk_large_docs", True):
                 log.warning("Large analysis document detected; switching to chunked storage: %s", e)
-                self._insert_analysis_non_lossy(report)
-            elif self.options.get("fix_large_docs"):
+                stored = self._insert_analysis_non_lossy(report)
+            if not stored and self.options.get("fix_large_docs"):
                 parent_key, psize = self.debug_dict_size(report)[0]
                 log.warning("Largest parent key: %s (%d MB)", parent_key, int(psize) // MEGABYTE)
                 # Delete the problem keys and check for more
@@ -480,7 +483,9 @@ class MongoDB(Report):
 
                 if error_saved:
                     log.error("Failed to insert report into MongoDB even after attempting to fix large documents for Task %s", report["info"]["id"])
-            else:
+            elif not stored:
+                # Chunks made before chunking ran out of sections belong to a report that is not stored.
+                mongo_delete_many(ANALYSIS_CHUNKS_COLL, {"task_id": int(report["info"]["id"])})
                 raise CuckooReportError(
                     f"Failed to insert MongoDB report for task {report['info']['id']}: {e}"
                 ) from e

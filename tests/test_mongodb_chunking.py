@@ -17,7 +17,7 @@ LIMIT = 20000
 
 @pytest.fixture
 def db(monkeypatch):
-    stored = {"analysis": [], "analysis_chunks": []}
+    stored = {"analysis": [], "analysis_chunks": [], "deletes": []}
 
     def insert_one(coll, doc):
         if len(BSON.encode(doc)) > LIMIT:
@@ -27,7 +27,7 @@ def db(monkeypatch):
 
     monkeypatch.setattr(mongodb_mod, "mongo_insert_one", insert_one)
     monkeypatch.setattr(mongodb_mod, "mongo_delete_data", lambda ids: None)
-    monkeypatch.setattr(mongodb_mod, "mongo_delete_many", lambda coll, query: None)
+    monkeypatch.setattr(mongodb_mod, "mongo_delete_many", lambda coll, query: stored["deletes"].append((coll, query)))
     monkeypatch.setattr(mongodb_mod, "get_json_document", lambda results, path: results)
     monkeypatch.setattr(mongodb_mod, "insert_calls", lambda report, mongodb: [])
     monkeypatch.setattr(mongodb_mod.MongoDB, "_ensure_schema", classmethod(lambda cls: None))
@@ -40,10 +40,10 @@ def big_report():
     return {"info": {"id": 4242}, "strings": ["A" * 10000] * 3, "network": {"hosts": ["1.2.3.4"]}}
 
 
-def run(options):
+def run(options, report=None):
     reporter = mongodb_mod.MongoDB()
     reporter.options = options
-    reporter.run(big_report())
+    reporter.run(report or big_report())
 
 
 def test_chunking_off_fix_large_docs_on_stores_report_without_largest_key(db):
@@ -66,6 +66,32 @@ def test_chunking_on_moves_largest_section_to_chunks(db):
     assert doc["strings"]["__chunked__"] is True
     assert b"".join(part["data"] for part in db["analysis_chunks"]).count(b"A" * 10000) == 3
     assert doc["network"]["hosts"] == ["1.2.3.4"]
+
+
+CHUNK_OPTS = {"chunk_large_docs_target_bytes": 10000, "chunk_large_docs_min_section_bytes": 1000, "analysis_chunks_bytes": 8000}
+
+
+def report_with_unchunkable_bulk():
+    # procmemory is not chunkable, so chunking strings alone cannot bring the report under the limit
+    report = big_report()
+    report["procmemory"] = [{"pid": 1, "strings": "B" * 30000}]
+    return report
+
+
+def test_chunking_runs_out_then_fix_large_docs_trims_the_rest(db):
+    run({"chunk_large_docs": True, "fix_large_docs": True, **CHUNK_OPTS}, report_with_unchunkable_bulk())
+    doc = db["analysis"][0]
+    assert doc["strings"]["__chunked__"] is True
+    assert b"".join(part["data"] for part in db["analysis_chunks"]).count(b"A" * 10000) == 3
+    assert doc["procmemory"] == [{"pid": 1}]
+    assert doc["network"]["hosts"] == ["1.2.3.4"]
+
+
+def test_chunking_runs_out_without_fix_large_docs_raises_and_drops_chunks(db):
+    with pytest.raises(CuckooReportError):
+        run({"chunk_large_docs": True, "fix_large_docs": False, **CHUNK_OPTS}, report_with_unchunkable_bulk())
+    assert db["analysis"] == []
+    assert ("analysis_chunks", {"task_id": 4242}) in db["deletes"]
 
 
 def test_field_update_chunks_on_client_side_too_large(monkeypatch):
