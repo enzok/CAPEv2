@@ -1357,7 +1357,6 @@ search_term_map = {
     "tlp": "info.tlp",
     "ja3_hash": "suricata.tls.ja3.hash",
     "ja3_string": "suricata.tls.ja3.string",
-    "submitter": "info.options.submitter",
     "dport": ("network.tcp.dport", "network.udp.dport", "network.smtp_ex.dport"),
     "sport": ("network.tcp.sport", "network.udp.sport", "network.smtp_ex.sport"),
     "port": (

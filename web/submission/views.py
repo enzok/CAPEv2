@@ -418,9 +418,6 @@ def index(request, task_id=None, resubmit_hash=None):
         return render(request, "submission/_existent_tasks.html", {"existent_tasks": existent_tasks})
 
     remote_console = False
-    submitter = ""
-    if web_conf.submitter.enabled:
-        submitter = request.user.username
     if request.method == "POST":
         (
             static,
@@ -520,9 +517,6 @@ def index(request, task_id=None, resubmit_hash=None):
 
         if request.POST.get("posproc"):
             options += "posproc=1,"
-
-        if submitter:
-            options += "submitter={},".format(submitter)
 
         options = options[:-1]
 

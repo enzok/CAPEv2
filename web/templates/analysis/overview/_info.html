@@ -52,9 +52,6 @@
                     <tr>
                         <th>Category</th>
                         <th>Package</th>
-                        {% if analysis.info.options.submitter %}
-                            <th>Submitter</th>
-                        {% endif %}
                         <th>Started</th>
                         <th>Completed</th>
                         <th>Duration</th>
@@ -73,9 +70,6 @@
                     <tr>
                         <td><span class="badge bg-info">{{analysis.info.category|upper}}</span></td>
                         <td>{{analysis.info.package}}</td>
-                        {% if analysis.info.options.submitter %}
-                            <td>{{analysis.info.options.submitter}}</td>
-                        {% endif %}
                         <td class="text-nowrap">{{analysis.info.started}}</td>
                         <td class="text-nowrap">{{analysis.info.ended}}</td>
                         <td>{{analysis.info.duration}}s</td>
