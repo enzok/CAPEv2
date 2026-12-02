@@ -46,7 +46,6 @@ routing = Config("routing")
 repconf = Config("reporting")
 distconf = Config("distributed")
 processing = Config("processing")
-aux_conf = Config("auxiliary")
 web_conf = Config("web")
 integrations_conf = Config("integrations")
 
@@ -418,9 +417,6 @@ def index(request, task_id=None, resubmit_hash=None):
         return render(request, "submission/_existent_tasks.html", {"existent_tasks": existent_tasks})
 
     remote_console = False
-    submitter = ""
-    if web_conf.submitter.enabled:
-        submitter = request.user.username
     if request.method == "POST":
         (
             static,
@@ -466,9 +462,6 @@ def index(request, task_id=None, resubmit_hash=None):
 
         if request.POST.get("nohuman"):
             options += "nohuman=yes,"
-
-        if request.POST.get("mitmdump"):
-            options += "mitmdump=yes,"
 
         if web_conf.guacamole.enabled and request.POST.get("interactive"):
             remote_console = True
@@ -517,12 +510,6 @@ def index(request, task_id=None, resubmit_hash=None):
         job_category = False
         if request.POST.get("job_category"):
             job_category = request.POST.get("job_category")
-
-        if request.POST.get("posproc"):
-            options += "posproc=1,"
-
-        if submitter:
-            options += "submitter={},".format(submitter)
 
         options = options[:-1]
 
@@ -890,8 +877,6 @@ def index(request, task_id=None, resubmit_hash=None):
         enabledconf["during_script"] = web_conf.during_script.enabled
         enabledconf["downloading_service"] = bool(downloader_services.downloaders)
         enabledconf["interactive_desktop"] = web_conf.guacamole.enabled
-        enabledconf["mitmdump"] = settings.MITMDUMP_ENABLED
-        enabledconf["posproc"] = aux_conf.posproc.get("enabled")
         enabledconf["wildfire"] = integrations_conf.wildfire.enabled
         enabledconf["zscaler"] = integrations_conf.zscaler.enabled
 

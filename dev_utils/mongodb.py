@@ -258,10 +258,28 @@ def mongo_insert_many(collection: str, docs):
     return getattr(results_db, collection).insert_many(docs)
 
 
+def _project_chunk_pointers(projection):
+    """A chunked analysis section is stored as a pointer, so projecting a sub-path of it
+    ("network.hosts") returns nothing. Also project the pointer fields under every parent
+    path, so the rehydrate hook can rebuild the section; on unchunked data they match nothing.
+    """
+    if not isinstance(projection, dict) or any(v != 1 for k, v in projection.items() if k != "_id"):
+        return projection
+    extra = {}
+    for key in projection:
+        parts = key.split(".")
+        for i in range(1, len(parts)):
+            for field in ("__chunked__", "collection", "parts"):
+                extra[".".join(parts[:i] + [field])] = 1
+    return {**projection, **extra}
+
+
 @graceful_auto_reconnect
 def mongo_find(collection: str, query, projection=False, sort=None, limit=None, max_time_ms=None, no_hooks=False):
     if not no_hooks and isinstance(query, dict):
         query = apply_mongo_filter(collection, query)
+    if not no_hooks and collection == "analysis":
+        projection = _project_chunk_pointers(projection)
 
     if sort is None:
         sort = [("_id", -1)]
@@ -286,6 +304,8 @@ def mongo_find(collection: str, query, projection=False, sort=None, limit=None, 
 def mongo_find_one(collection: str, query, projection=False, sort=None, max_time_ms=None, no_hooks=False):
     if not no_hooks and isinstance(query, dict):
         query = apply_mongo_filter(collection, query)
+    if not no_hooks and collection == "analysis":
+        projection = _project_chunk_pointers(projection)
 
     if sort is None:
         sort = [("_id", -1)]

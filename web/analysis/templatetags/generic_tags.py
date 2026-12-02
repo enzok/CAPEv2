@@ -30,33 +30,24 @@ def proctreetolist(tree):
                 if _com_field in node:
                     newnode[_com_field] = node[_com_field]
             if "environ" in node and "CommandLine" in node["environ"]:
-                cmdline = node.get("environ", {}).get("CommandLine", "") or ""
-                if cmdline.startswith('"') and cmdline.find('"', 1) == -1:
-                    cmdline = cmdline[1:]
-
-                try:
-                    if cmdline.startswith('"'):
-                        splitcmdline = cmdline[cmdline[1:].index('"') + 2 :].split()
-                        argv0 = cmdline[: cmdline[1:].index('"') + 1].lower()
-                        if node["module_path"].lower() in argv0:
-                            cmdline = " ".join(splitcmdline).strip()
-                        else:
-                            cmdline = node.get("environ", {}).get("CommandLine", "")
-                    elif cmdline:
-                        splitcmdline = cmdline.split()
-                        if splitcmdline:
-                            argv0 = splitcmdline[0].lower()
-                            if node["module_path"].lower() in argv0:
-                                cmdline = " ".join(splitcmdline[1:]).strip()
-                            else:
-                                cmdline = node["environ"]["CommandLine"]
-                    if len(cmdline) >= 200 + 15:
-                        cmdline = cmdline[:200] + " ...(truncated)"
-
-                    newnode["commandline"] = convert_to_printable(cmdline)
-                except Exception as e:
-                    print(f"Proctreetolist error: {e}")
-
+                cmdline = node["environ"]["CommandLine"] or ""
+                module_path = (node.get("module_path") or "").lower()
+                closing_quote = cmdline.find('"', 1) if cmdline.startswith('"') else -1
+                if closing_quote != -1:
+                    splitcmdline = cmdline[closing_quote + 1 :].split()
+                    argv0 = cmdline[:closing_quote].lower()
+                    if module_path and module_path in argv0:
+                        cmdline = " ".join(splitcmdline).strip()
+                elif cmdline:
+                    # Unquoted, or leading quote without a closing one (truncated/malformed).
+                    splitcmdline = cmdline.split()
+                    if splitcmdline:
+                        argv0 = splitcmdline[0].lstrip('"').lower()
+                        if module_path and module_path in argv0:
+                            cmdline = " ".join(splitcmdline[1:]).strip()
+                if len(cmdline) >= 200 + 15:
+                    cmdline = cmdline[:200] + " ...(truncated)"
+                newnode["commandline"] = convert_to_printable(cmdline)
             outlist.append(newnode)
         if is_special:
             continue

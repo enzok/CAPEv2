@@ -130,7 +130,10 @@ index_filenames = no
 # DocumentDB. Default yes = pymongo's own default (unchanged for stock MongoDB).
 # retrywrites = yes
 
-# Legacy destructive fallback (drops keys). Keep disabled for no data loss.
+# Lossy fallback used when chunk_large_docs = no: deletes the largest keys until the
+# report fits in MongoDB's 16MB limit. You still get the full dataset from the
+# jsondump module, if enabled.
+# With both options off, an oversized report is not stored in MongoDB.
 fix_large_docs = yes
 
 # Non-lossy large document handling: move oversized sections to analysis_chunks.

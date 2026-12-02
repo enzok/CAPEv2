@@ -304,10 +304,10 @@ def install(
             if not force:
                 while True:
                     choice = input(f'Do you want to install file "{dest_file}"? [yes/no] ')
-                    if choice.lower() == "yes" or choice.lower() == "y":
+                    if choice.lower() in ("y", "yes"):
                         install = True
                         break
-                    elif choice.lower() == "no" or choice.lower() == "n":
+                    elif choice.lower() in ("n", "no"):
                         break
             else:
                 install = True

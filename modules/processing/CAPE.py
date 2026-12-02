@@ -406,7 +406,7 @@ class CAPE(Processing):
         sorted_opts = json.dumps(opts, sort_keys=True)
         options_hash = hashlib.sha256(sorted_opts.encode()).hexdigest()
 
-        if processing_conf.CAPE.file_cache:
+        if processing_conf.CAPE.file_cache or (reporting_conf.mongodb.enabled and category in ("static", "file")):
             try:
                 db_file = mongo_find_one("files", {"_id": sha256})
                 if db_file and (
