@@ -170,13 +170,7 @@ class MaecReport(Report):
         """Writes MAEC5.0 report from Cuckoo results.
         @param results: Cuckoo results dictionary.
         """
-        self.package = {
-            "type": "package",
-            "id": None,
-            "schema_version": "5.0",
-            "maec_objects": [],
-            "observable_objects": {},
-        }
+        self.package = {"type": "package", "id": None, "schema_version": "5.0", "maec_objects": [], "observable_objects": {}}
         self.primaryInstance = None
         self.currentObjectIndex = 0
         self.pidActionMap = {}
@@ -391,11 +385,7 @@ class MaecReport(Report):
 
     def add_http_data(self, obj, http_resource, network_obj):
         """Add HTTP request data to a Network Traffic Object"""
-        http_ext = {
-            "request_method": "GET",
-            "request_value": http_resource,
-            "request_header": {"Host": network_obj["value"]},
-        }
+        http_ext = {"request_method": "GET", "request_value": http_resource, "request_header": {"Host": network_obj["value"]}}
         # Add the corresponding protocols entry
         if "protocols" in obj:
             protocols = obj["protocols"]
