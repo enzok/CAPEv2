@@ -290,7 +290,6 @@ anon_not_viewable_func_list = (
 )
 
 ANALYSIS_CHUNKS_COLL = "analysis_chunks"
-WEB_CHUNKABLE_NON_QUERY_FIELDS = {"info.comments"}
 
 
 def _is_mongo_doc_too_large(exc: Exception) -> bool:
@@ -402,9 +401,6 @@ def _safe_update_analysis_field(doc_id, task_id: int, field_path: str, value):
         root_field = field_path.split(".")[0]
         if field_path in CHUNKABLE_NON_QUERY_FIELDS or root_field in CHUNKABLE_NON_QUERY_FIELDS:
             is_chunkable = True
-
-    if not is_chunkable and field_path in WEB_CHUNKABLE_NON_QUERY_FIELDS:
-        is_chunkable = True
 
     if not is_chunkable:
         raise first_exc
