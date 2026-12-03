@@ -59,8 +59,12 @@ from modules.reporting.report_doc import CHUNK_CALL_SIZE
 from lib.cuckoo.common.hunting import load_hunt_map
 
 try:
-    from modules.reporting.mongodb import CHUNKABLE_NON_QUERY_FIELDS
+    from modules.reporting.mongodb import CHUNKABLE_NON_QUERY_FIELDS, with_search_copy
 except ImportError:
+
+    def with_search_copy(dotted_path, value, pointer):
+        return pointer
+
     CHUNKABLE_NON_QUERY_FIELDS = (
         "strings",
         "behavior.processtree",
@@ -407,7 +411,7 @@ def _safe_update_analysis_field(doc_id, task_id: int, field_path: str, value):
 
     pointer = _store_chunked_analysis_field(task_id=task_id, field_path=field_path, value=value)
     try:
-        mongo_update_one("analysis", {"_id": ObjectId(doc_id)}, {"$set": {field_path: pointer}})
+        mongo_update_one("analysis", {"_id": ObjectId(doc_id)}, {"$set": {field_path: with_search_copy(field_path, value, pointer)}})
         _cleanup_chunk_orphans_for_field(task_id=task_id, field_path=field_path, keep_part_ids=pointer["parts"])
     except Exception:
         mongo_delete_many(ANALYSIS_CHUNKS_COLL, {"_id": {"$in": pointer["parts"]}})
