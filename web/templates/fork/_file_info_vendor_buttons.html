@@ -5,7 +5,3 @@
 {% if file.zscaler %}
     <a class="btn btn-sm btn-outline-light me-2 mb-2" data-bs-toggle="collapse" href="#zscaler_{{file.sha256}}">Zscaler</a>
 {% endif %}
-
-{% if file.binlex %}
-    <a class="btn btn-sm btn-outline-danger me-2 mb-2" data-bs-toggle="collapse" href="#binlex_{{file.sha256}}"><i class="fas fa-dna me-1"></i> Binlex ({{file.binlex.traits|length}})</a>
-{% endif %}

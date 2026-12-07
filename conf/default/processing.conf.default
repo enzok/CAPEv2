@@ -402,16 +402,6 @@ enabled = no
 # plain-text TLS streams into the task PCAP.
 enabled = no
 
-[binlex]
-enabled = no
-# Path/command for docker binary
-docker_binary = docker
-# Name of the docker container
-container_name = binlex-server
-# Prefix mapping translation
-host_storage_prefix = /opt/CAPEv2/storage
-container_storage_prefix = /storage
-
 # Threat-intelligence enrichment. Engine and API settings live in
 # conf/threat_intel.conf.
 [threatintelligence]
