@@ -218,6 +218,13 @@ urlscrub = (^http:\/\/serw\.clicksor\.com\/redir\.php\?url=|&InjectedParam=.+$)
 enhanced = no
 x_tool = CAPE Sandbox
 
+# Lookups only run when the matching section in integrations.conf is enabled with an apikey.
+[wildfire]
+enabled = yes
+
+[zscaler]
+enabled = yes
+
 # Since Suricata 8, socket mode is deprecated.
 [suricata]
 enabled = no

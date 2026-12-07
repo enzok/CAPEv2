@@ -148,6 +148,14 @@ order =
 enabled = no
 apikey =
 
+[wildfire]
+enabled = no
+apikey =
+
+[zscaler]
+enabled = no
+apikey =
+
 # Community
 [floss]
 enabled = no
