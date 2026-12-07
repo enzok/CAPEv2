@@ -1,11 +1,12 @@
+import hashlib
 import itertools
-import json
 import logging
 from contextlib import suppress
 
 from pymongo import UpdateOne, errors
 from pymongo.errors import InvalidDocument, BulkWriteError
 import bson
+from bson import json_util
 
 from dev_utils.mongodb import (
     mongo_bulk_write,
@@ -109,8 +110,8 @@ def normalize_files(report):
     """
     task_id = report.get("info", {}).get("id")
     if not task_id:
-        # Partial update payloads (e.g., {"procdump": [...]}) don't carry full analysis
-        # context. Skip normalization hook in that case.
+        # Partial updates (e.g. {"target": ...} rewritten under a chunked section) carry no
+        # info.id; leave their file dicts as they are.
         return report
 
     requests = []
@@ -203,6 +204,72 @@ def normalize_files(report):
     return report
 
 
+def _is_chunk_pointer(node):
+    """A chunked section is a pointer dict, or for a list section a list whose first item carries the pointer."""
+    if isinstance(node, list) and node:
+        node = node[0]
+    return isinstance(node, dict) and node.get("__chunked__") is True and node.get("collection") == ANALYSIS_CHUNKS_COLL
+
+
+def _rehydrate_chunk_pointer(pointer):
+    if isinstance(pointer, list):
+        pointer = pointer[0]
+    part_ids = pointer.get("parts") or []
+    if not part_ids:
+        return None
+    docs = list(mongo_find(ANALYSIS_CHUNKS_COLL, {"_id": {"$in": part_ids}}, {"_id": 1, "seq": 1, "data": 1}, sort=[("seq", 1)]))
+    by_id = {d["_id"]: d for d in docs}
+    missing = [_id for _id in part_ids if _id not in by_id]
+    if missing:
+        log.error(
+            "Missing %d/%d chunk parts for '%s'; skipping rehydration",
+            len(missing),
+            len(part_ids),
+            pointer.get("path", "<unknown>"),
+        )
+        return None
+    payload = b"".join(bytes(by_id[_id]["data"]) for _id in part_ids)
+    expected_sha256 = pointer.get("sha256")
+    if expected_sha256 and hashlib.sha256(payload).hexdigest() != expected_sha256:
+        log.error("Chunk SHA256 mismatch for '%s'; skipping rehydration", pointer.get("path", "<unknown>"))
+        return None
+    try:
+        return json_util.loads(payload.decode("utf-8"))
+    except Exception as exc:
+        log.error("Failed to decode chunked section '%s': %s", pointer.get("path", "<unknown>"), exc)
+        return None
+
+
+def _rehydrate_inplace(node):
+    if isinstance(node, dict):
+        for key, value in list(node.items()):
+            if _is_chunk_pointer(value):
+                node[key] = _rehydrate_chunk_pointer(value)
+            else:
+                _rehydrate_inplace(value)
+    elif isinstance(node, list):
+        for idx, value in enumerate(node):
+            if _is_chunk_pointer(value):
+                node[idx] = _rehydrate_chunk_pointer(value)
+            else:
+                _rehydrate_inplace(value)
+
+
+# Registered before the denormalize hooks so they see the rebuilt sections.
+@mongo_hook(mongo_find_one, "analysis")
+def rehydrate_analysis_chunks(report):
+    _rehydrate_inplace(report)
+    return report
+
+
+@mongo_hook(mongo_find, "analysis")
+def rehydrate_analysis_chunks_many(reports):
+    # A generator, so denormalize_files_from_reports keeps streaming the cursor in batches.
+    for report in reports:
+        _rehydrate_inplace(report)
+        yield report
+
+
 @mongo_hook(mongo_find, "analysis")
 def denormalize_files_from_reports(reports):
     """Pull the file info from the FILES_COLL collection in to associated parts of
@@ -257,54 +324,6 @@ def denormalize_files(report):
     # Consume the generator so the report is denormalized in-place
     list(denormalize_files_from_reports([report]))
     return report
-
-
-def _is_chunk_pointer(node):
-    """A chunked section is a pointer dict, or for a list section a list whose first item carries the pointer."""
-    if isinstance(node, list) and node:
-        node = node[0]
-    return isinstance(node, dict) and node.get("__chunked__") is True and node.get("collection") == ANALYSIS_CHUNKS_COLL
-
-
-def _rehydrate_chunk_pointer(pointer):
-    if isinstance(pointer, list):
-        pointer = pointer[0]
-    part_ids = pointer.get("parts") or []
-    if not part_ids:
-        return None
-    docs = list(mongo_find(ANALYSIS_CHUNKS_COLL, {"_id": {"$in": part_ids}}, {"_id": 1, "seq": 1, "data": 1}, sort=[("seq", 1)]))
-    by_id = {d["_id"]: d for d in docs}
-    payload = b"".join(bytes(by_id[_id]["data"]) for _id in part_ids if _id in by_id)
-    return json.loads(payload.decode("utf-8"))
-
-
-def _rehydrate_inplace(node):
-    if isinstance(node, dict):
-        for key, value in list(node.items()):
-            if _is_chunk_pointer(value):
-                node[key] = _rehydrate_chunk_pointer(value)
-            else:
-                _rehydrate_inplace(value)
-    elif isinstance(node, list):
-        for idx, value in enumerate(node):
-            if _is_chunk_pointer(value):
-                node[idx] = _rehydrate_chunk_pointer(value)
-            else:
-                _rehydrate_inplace(value)
-
-
-@mongo_hook(mongo_find_one, "analysis")
-def rehydrate_analysis_chunks(report):
-    _rehydrate_inplace(report)
-    return report
-
-
-@mongo_hook(mongo_find, "analysis")
-def rehydrate_analysis_chunks_many(reports):
-    reports = list(reports)
-    for report in reports:
-        _rehydrate_inplace(report)
-    return reports
 
 
 @mongo_hook(mongo_delete_data, "analysis")

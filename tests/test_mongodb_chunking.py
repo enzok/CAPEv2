@@ -148,7 +148,10 @@ def results_db(monkeypatch):
         2: {"info": {"id": 2}, "network": {"hosts": ["5.6.7.8"], "dns": ["b.example"]}},
     }
     db = SimpleNamespace(
-        analysis=SimpleNamespace(find_one=lambda query, projection, **kw: project(docs[query["info.id"]], projection)),
+        analysis=SimpleNamespace(
+            find_one=lambda query, projection, **kw: project(docs[query["info.id"]], projection),
+            find=lambda query, **kw: [project(doc, kw["projection"]) for doc in docs.values()],
+        ),
         analysis_chunks=SimpleNamespace(find=lambda query, **kw: [c for c in chunks if c["_id"] in query["_id"]["$in"]]),
     )
     monkeypatch.setattr(dm, "results_db", db)
@@ -163,6 +166,18 @@ def test_subpath_projection_of_chunked_section_is_rehydrated(results_db):
 def test_subpath_projection_of_plain_section_is_unchanged(results_db):
     doc = results_db.mongo_find_one("analysis", {"info.id": 2}, {"network.hosts": 1, "_id": 0})
     assert doc == {"network": {"hosts": ["5.6.7.8"]}}
+
+
+def test_find_rehydrates_chunked_sections_of_every_report(results_db):
+    docs = list(results_db.mongo_find("analysis", {}, {"network.hosts": 1, "_id": 0}))
+    assert [doc["network"]["hosts"] for doc in docs] == [["1.2.3.4"], ["5.6.7.8"]]
+
+
+def test_normalize_files_leaves_partial_updates_without_info_alone():
+    from dev_utils.mongo_hooks import normalize_files
+
+    update = {"target": {"file": {"sha256": "a" * 64, "name": "sample.exe"}}}
+    assert normalize_files(update) == {"target": {"file": {"sha256": "a" * 64, "name": "sample.exe"}}}
 
 
 def test_exclusion_projection_is_left_alone():
@@ -294,3 +309,99 @@ def test_search_paths_cover_search_terms_and_hunt():
     needed -= {"suricata.http", "suricata.tls"}
     needed = {path for path in needed if "." in path and not path.startswith("info.")}
     assert needed <= set(mongodb_mod.CHUNK_SEARCH_PATHS)
+
+
+def test_chunking_list_section_through_run_succeeds(db):
+    report = {
+        "info": {"id": 4242},
+        "signatures": [{"name": "sig_a", "description": "desc", "data": ["X" * 10000] * 3}],
+        "network": {"hosts": ["1.2.3.4"]},
+    }
+    run({"chunk_large_docs": True, **CHUNK_OPTS}, report)
+    doc = db["analysis"][0]
+    assert isinstance(doc["signatures"], list)
+    assert doc["signatures"][0]["__chunked__"] is True
+    assert doc["signatures"][0]["name"] == "sig_a"
+    assert db["analysis_chunks"]
+
+
+def test_behavior_processes_objectids_round_trip_through_chunks(db, monkeypatch):
+    from bson import ObjectId
+
+    import dev_utils.mongo_hooks as mh
+    import dev_utils.mongodb as dm
+
+    call_oid = ObjectId()
+    report = {
+        "info": {"id": 4242},
+        "behavior": {
+            "processes": [{"process_id": 100, "process_name": "a.exe", "calls": [call_oid], "blob": "Z" * 30000}],
+            "processtree": [],
+            "summary": {},
+        },
+        "network": {},
+    }
+    monkeypatch.setattr(mongodb_mod, "insert_calls", lambda r, mongodb: r["behavior"]["processes"])
+    run({"chunk_large_docs": True, **CHUNK_OPTS}, report)
+    stored_doc = db["analysis"][0]
+    assert mh._is_chunk_pointer(stored_doc["behavior"]["processes"])
+
+    chunk_docs = [{"_id": idx + 1, **part} for idx, part in enumerate(db["analysis_chunks"])]
+    monkeypatch.setattr(
+        dm,
+        "results_db",
+        SimpleNamespace(analysis_chunks=SimpleNamespace(find=lambda q, **kw: [c for c in chunk_docs if c["_id"] in q["_id"]["$in"]])),
+    )
+    rebuilt = mh.rehydrate_analysis_chunks(stored_doc)
+    assert isinstance(rebuilt["behavior"]["processes"][0]["calls"][0], ObjectId)
+    assert rebuilt["behavior"]["processes"][0]["calls"][0] == call_oid
+
+
+def test_project_chunk_pointers_skips_colliding_parent_prefixes():
+    import dev_utils.mongodb as dm
+
+    proj = dm._project_chunk_pointers({"network": 1, "network.hosts": 1, "_id": 0})
+    assert "network.__chunked__" not in proj
+    assert "network.parts" not in proj
+    assert proj == {"network": 1, "network.hosts": 1, "_id": 0}
+
+
+def test_rehydrate_missing_or_corrupt_chunk_returns_none(monkeypatch):
+    import dev_utils.mongo_hooks as mh
+    import dev_utils.mongodb as dm
+
+    monkeypatch.setattr(dm, "results_db", SimpleNamespace(analysis_chunks=SimpleNamespace(find=lambda q, **kw: [])))
+    pointer = {"__chunked__": True, "collection": "analysis_chunks", "parts": [10, 11], "path": "network"}
+    assert mh._rehydrate_chunk_pointer(pointer) is None
+
+    monkeypatch.setattr(
+        dm,
+        "results_db",
+        SimpleNamespace(analysis_chunks=SimpleNamespace(find=lambda q, **kw: [{"_id": 10, "seq": 0, "data": b'{"a":1}'}])),
+    )
+    bad_sha = {"__chunked__": True, "collection": "analysis_chunks", "parts": [10], "path": "network", "sha256": "0" * 64}
+    assert mh._rehydrate_chunk_pointer(bad_sha) is None
+
+
+def test_server_side_10334_triggers_chunking_when_enabled(db, monkeypatch):
+    from pymongo.errors import OperationFailure
+
+    real_insert = mongodb_mod.mongo_insert_one
+    first = {"done": False}
+
+    def insert_one(coll, doc):
+        if coll == "analysis" and not first["done"]:
+            first["done"] = True
+            raise OperationFailure("BSONObjectTooLarge", code=10334)
+        return real_insert(coll, doc)
+
+    monkeypatch.setattr(mongodb_mod, "mongo_insert_one", insert_one)
+    run({"chunk_large_docs": True, **CHUNK_OPTS})
+    assert db["analysis"][0]["strings"]["__chunked__"] is True
+
+
+def test_chunk_large_docs_defaults_to_false_when_omitted(db):
+    with pytest.raises(CuckooReportError):
+        run({"fix_large_docs": False})
+    assert db["analysis"] == []
+    assert db["analysis_chunks"] == []
