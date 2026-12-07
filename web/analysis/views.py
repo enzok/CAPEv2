@@ -27,7 +27,6 @@ from django.contrib.auth.decorators import login_required
 from django.core.exceptions import BadRequest, PermissionDenied
 from django.http import FileResponse, HttpResponse, HttpResponseRedirect, JsonResponse, StreamingHttpResponse
 from django.shortcuts import redirect, render
-from django.urls import reverse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_POST, require_safe
 from rest_framework.authentication import SessionAuthentication
@@ -64,7 +63,6 @@ from lib.cuckoo.core.data.task import TASK_PENDING, Task
 from modules.reporting.mongodb import CHUNKABLE_NON_QUERY_FIELDS, with_search_copy
 from modules.reporting.report_doc import CHUNK_CALL_SIZE
 from lib.cuckoo.common.hunting import load_hunt_map
-from analysis.templatetags.analysis_tags import malware_config
 
 try:
     from django_ratelimit.decorators import ratelimit
@@ -104,15 +102,6 @@ try:
 except ImportError:
     print("Missed dependency: uv sync --locked --no-install-project --inexact")
     HAVE_PYZIPPER = False
-
-try:
-    from jinja2 import TemplateAssertionError, TemplateNotFound, TemplateSyntaxError, UndefinedError
-    from jinja2.environment import Environment
-    from jinja2.loaders import FileSystemLoader
-
-    HAVE_JINJA2 = True
-except ImportError:
-    HAVE_JINJA2 = False
 
 TASK_LIMIT = 25
 
