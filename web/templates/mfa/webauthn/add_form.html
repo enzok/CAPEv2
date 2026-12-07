@@ -12,6 +12,10 @@
         {% endfor %}
     {% endif %}
 
+    {% if form.non_field_errors or form.credential.errors %}
+    <div class="alert alert-danger">{{ form.non_field_errors|join:" " }} {{ form.credential.errors|join:" " }}</div>
+    {% endif %}
+
     <form method="post" id="add_webauthn_form">
         {% csrf_token %}
         {{ form.credential }}
@@ -38,6 +42,7 @@
             <a href="{% url 'mfa_list_webauthn' %}" class="btn btn-secondary">Cancel</a>
         </div>
     </form>
+    {% include "mfa/webauthn/_error_alert.html" %}
 
     {% include "mfa/webauthn/snippets/scripts.html" %}
     {{ js_data|json_script:"js_data" }}

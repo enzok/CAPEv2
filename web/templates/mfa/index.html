@@ -98,7 +98,7 @@
         {% if is_mfa_enabled %}
         <div class="card-footer border-secondary bg-transparent d-flex gap-2">
             {% with total_count=authenticators.recovery_codes.generate_codes|length unused_count=authenticators.recovery_codes.get_unused_codes|length %}
-                {% if authenticators.recovery_codes and unused_count > 0 %}
+                {% if authenticators.recovery_codes and unused_count > 0 and not MFA_RECOVERY_CODES_SHOW_ONCE %}
                     {% url 'mfa_view_recovery_codes' as view_url %}
                     <a href="{{ view_url }}" class="btn btn-primary">{% translate "View" %}</a>
                     {% url 'mfa_download_recovery_codes' as download_url %}
