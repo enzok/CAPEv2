@@ -16,8 +16,6 @@ dependencies = [
     # "pymisp==2.4.144",
     "cryptography>=50.0.0",
     "requests[security,socks]>=2.33.0",
-    # explicit: the requests override in [tool.uv] drops the socks extra; needed for tor/socks5 routes
-    "PySocks>=1.5.6,!=1.5.7",
     # "pyOpenSSL==24.0.0",
     "pefile",
     "tldextract>=5.1.2",
@@ -125,8 +123,6 @@ optional = [
     "pg_activity",
     "flare-floss",
     "opencv-python",
-    "goresolver; python_version >= '3.12'",
-    "gographer",
     "volatility3",
     "chepy",
     "certvalidator",
@@ -160,8 +156,6 @@ dev = [
 
 [tool.uv]
 package = false
-# gittoolfetcher (via goresolver -> gostrap) caps requests<2.33; core requires >=2.33.0
-override-dependencies = ["requests>=2.33.0"]
 
 [tool.black]
 line-length = 132

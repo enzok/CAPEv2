@@ -424,7 +424,6 @@
                 {% endif %}
             {% endif %}
 
-            {% include "fork/_file_info_resolver_buttons.html" %}
             {% if config.bingraph %}
                 {% if not graphs.bingraph.content|getkey:file.sha256 and on_demand.bingraph %}
                     <a class="btn btn-sm btn-secondary me-2 mb-2" 
@@ -655,7 +654,6 @@
         {% if file.office %} <div class="collapse mb-3" id="office_{{file.sha256}}"> {% include "analysis/generic/_office.html" %}</div>{% endif %}
         {% if file.office.XLMMacroDeobfuscator %} <div class="collapse mb-3" id="xlmmacro_{{file.sha256}}"> {% include "analysis/generic/_xlmmacro.html" %}</div>{% endif %}
         {% if file.floss %} <div class="collapse mb-3" id="floss_{{file.sha256}}"> {% include "analysis/generic/_floss.html" %}</div>{% endif %}
-        {% include "fork/_file_info_resolver_panels.html" %}
         {% if file.msi %} <div class="collapse mb-3" id="msi_{{file.sha256}}"> {% include "analysis/generic/_msi.html" %}</div></br>{% endif %}
 
         {% if graphs.bingraph.enabled and graphs.bingraph.content|getkey:file.sha256 %}
