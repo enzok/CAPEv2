@@ -64,7 +64,6 @@ from lib.cuckoo.core.data.task import TASK_PENDING, Task
 from modules.reporting.mongodb import CHUNKABLE_NON_QUERY_FIELDS, with_search_copy
 from modules.reporting.report_doc import CHUNK_CALL_SIZE
 from lib.cuckoo.common.hunting import load_hunt_map
-
 from analysis.templatetags.analysis_tags import malware_config
 
 try:
