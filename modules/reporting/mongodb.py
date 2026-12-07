@@ -17,7 +17,8 @@ try:
     from bson.binary import Binary
     from pymongo.errors import DocumentTooLarge, InvalidDocument, OperationFailure
 
-    from dev_utils.mongodb import (
+    from dev_utils.mongodb import (  # noqa: F401
+        mongo_collection_names,
         mongo_delete_data,
         mongo_delete_many,
         mongo_find_one,

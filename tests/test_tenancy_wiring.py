@@ -2559,6 +2559,7 @@ def test_dist_worker_report_keeps_the_acl_the_main_server_sent(monkeypatch):
 
     inserted = []
     monkeypatch.setattr(m, "HAVE_MONGO", True)
+    monkeypatch.setattr(m, "mongo_collection_names", lambda: ["cuckoo_schema"])
     monkeypatch.setattr(m, "mongo_find_one", lambda *a, **k: {"version": m.MongoDB.SCHEMA_VERSION})
     monkeypatch.setattr(m, "get_json_document", lambda results, path: copy.deepcopy(results))
     monkeypatch.setattr(m, "mongo_delete_data", lambda ids: None)

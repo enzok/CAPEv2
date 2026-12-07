@@ -50,6 +50,7 @@ def _mongo(monkeypatch, inserted):
     import modules.reporting.mongodb as m
 
     monkeypatch.setattr(m, "HAVE_MONGO", True)
+    monkeypatch.setattr(m, "mongo_collection_names", lambda: ["cuckoo_schema"])
     monkeypatch.setattr(m, "mongo_find_one", lambda *a, **k: {"version": m.MongoDB.SCHEMA_VERSION})
     monkeypatch.setattr(m, "mongo_delete_data", lambda ids: None)
     monkeypatch.setattr(m, "insert_calls", lambda report, mongodb: [])
@@ -410,6 +411,7 @@ def test_mongodb_reporter_dist_main_task_id_and_acl_resync(monkeypatch):
     resynced = []
 
     monkeypatch.setattr(mongodb_mod, "HAVE_MONGO", True)
+    monkeypatch.setattr(mongodb_mod, "mongo_collection_names", lambda: ["cuckoo_schema"])
     monkeypatch.setattr(mongodb_mod, "mongo_find_one", lambda coll, q, proj=None, **kw: {"version": "1"})
     monkeypatch.setattr(mongodb_mod, "mongo_delete_data", lambda ids: deleted_ids.append(ids))
     monkeypatch.setattr(mongodb_mod, "insert_calls", lambda report, mongodb=True: [1])
