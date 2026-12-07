@@ -1454,7 +1454,6 @@ def tasks_report(request, task_id, report_format="json", make_zip=False):
         "maec5": "report.maec-5.0.json",
         "metadata": "report.metadata.xml",
         "litereport": "lite.json",
-        "targetinfo": "targetinfo.txt",
         "parti": "report.parti",
     }
 
@@ -1515,9 +1514,6 @@ def tasks_report(request, task_id, report_format="json", make_zip=False):
             elif report_format == "protobuf":
                 content = "application/octet-stream"
                 ext = "protobuf"
-            elif report_format.startswith("targetinfo"):
-                content = "text/plain"
-                ext = "txt"
             elif report_format == "parti":
                 ext = "parti"
                 content = "application/zip"
