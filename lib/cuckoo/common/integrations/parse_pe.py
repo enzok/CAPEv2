@@ -101,7 +101,7 @@ def IsPEImage(buf: bytes, size: int = False) -> bool:
     if not e_lfanew or e_lfanew > PE_HEADER_LIMIT:
         return False
     else:
-        nt_headers = buf[e_lfanew:e_lfanew + 256]
+        nt_headers = buf[e_lfanew : e_lfanew + 256]
 
     if not nt_headers:
         return False

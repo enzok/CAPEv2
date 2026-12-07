@@ -121,7 +121,7 @@ def _ensure_capa_loaded(force: bool = False) -> bool:
                     if not HAVE_MALCAT_CAPA:
                         HAVE_FLARE_CAPA = False
                 except InvalidRule:
-                    print("FLARE_CAPA InvalidRule")
+                    print("FLARE_CAPA InvalidRuleSet")
                     if not HAVE_MALCAT_CAPA:
                         HAVE_FLARE_CAPA = False
                 except TypeError:

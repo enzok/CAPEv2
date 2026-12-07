@@ -17,7 +17,6 @@ from web.analysis.templatetags.key_tags import dict2list, getkey, parentfixup, s
 from web.analysis.templatetags.pdf_tags import datefmt
 
 try:
-    from jinja2 import TemplateAssertionError, TemplateNotFound, TemplateSyntaxError, UndefinedError
     from jinja2.environment import Environment
     from jinja2.loaders import FileSystemLoader
     from jinja2.ext import Extension
