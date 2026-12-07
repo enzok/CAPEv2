@@ -6,9 +6,6 @@ resolution-markers = [
     "python_full_version < '3.15'",
 ]
 
-[manifest]
-overrides = [{ name = "requests", specifier = ">=2.33.0" }]
-
 [[package]]
 name = "adal"
 version = "1.2.7"
@@ -104,15 +101,6 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/a1/98/7e457a3b014976887a050561955c0b76e1e7e2d6e27b78ecef2ef80518f2/anyio-4.16.0.tar.gz", hash = "sha256:59bb03251907983d1603d27c3087ddb1e93299ea2163adcdba37899a4fb12ffb", size = 310971, upload-time = "2026-11-01T11:20:07.282Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a9/16/7757fb84c819accc7d7e9af5291b261e4abb8627ee040f99e7d35ef2457a/anyio-4.16.0-py3-none-any.whl", hash = "sha256:c66ae634e0b8228396b801741beb3294326d4b6102f7bba4041c0dfb58c29026", size = 134521, upload-time = "2026-11-01T11:20:05.59Z" },
-]
-
-[[package]]
-name = "argparse"
-version = "1.4.0"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/18/dd/e617cfc3f6210ae183374cd9f6a26b20514bbb5a792af97949c5aacddf0f/argparse-1.4.0.tar.gz", hash = "sha256:62b089a55be1d8949cd2bc7e0df0bddb9e028faefc8c32038cc84862aefdd6e4", size = 70508, upload-time = "2015-09-12T20:22:16.217Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/f2/94/3af39d34be01a24a6e65433d19e107099374224905f1e0cc6bbe1fd22a2f/argparse-1.4.0-py2.py3-none-any.whl", hash = "sha256:c31647edb69fd3d465a847ea3157d37bed1f95f19760b11a47aa91c04b666314", size = 23000, upload-time = "2015-09-14T16:03:16.137Z" },
 ]
 
 [[package]]
@@ -518,7 +506,7 @@ dependencies = [
     { name = "cryptography" },
     { name = "cython" },
     { name = "django" },
-    { name = "django-allauth" },
+    { name = "django-allauth", extra = ["mfa"] },
     { name = "django-crispy-forms" },
     { name = "django-csp" },
     { name = "django-extensions" },
@@ -528,7 +516,6 @@ dependencies = [
     { name = "djangorestframework" },
     { name = "dnspython" },
     { name = "dpkt" },
-    { name = "fido2" },
     { name = "flare-capa" },
     { name = "gevent" },
     { name = "granian", extra = ["pname"] },
@@ -555,14 +542,13 @@ dependencies = [
     { name = "pyguacamole" },
     { name = "pymongo" },
     { name = "pyre2" },
-    { name = "pysocks" },
     { name = "python-dateutil" },
     { name = "python-msi" },
     { name = "python-tlsh" },
     { name = "python-whois" },
     { name = "pytz" },
     { name = "pyzipper" },
-    { name = "requests" },
+    { name = "requests", extra = ["socks"] },
     { name = "requests-file" },
     { name = "ruff" },
     { name = "setproctitle" },
@@ -606,8 +592,6 @@ optional = [
     { name = "certvalidator" },
     { name = "chepy" },
     { name = "flare-floss" },
-    { name = "gographer" },
-    { name = "goresolver" },
     { name = "graphviz" },
     { name = "httpreplay" },
     { name = "imagehash" },
@@ -677,7 +661,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=50.0.0" },
     { name = "cython", specifier = "==3.0.11" },
     { name = "django", specifier = ">=5.2.17" },
-    { name = "django-allauth", specifier = ">=65.14.1" },
+    { name = "django-allauth", extras = ["mfa"], specifier = ">=65.14.1" },
     { name = "django-crispy-forms", specifier = "==2.3" },
     { name = "django-csp", specifier = "==3.8" },
     { name = "django-extensions", specifier = "==3.2.3" },
@@ -688,14 +672,11 @@ requires-dist = [
     { name = "dnspython", specifier = ">=2.7.0" },
     { name = "dpkt", specifier = "==1.9.6" },
     { name = "fastmcp", marker = "extra == 'mcp'" },
-    { name = "fido2", specifier = ">=1.1.0" },
     { name = "flare-capa", specifier = "==10.0.0" },
     { name = "flare-floss", marker = "extra == 'optional'" },
     { name = "gevent", specifier = ">=24.2.1" },
-    { name = "gographer", marker = "extra == 'optional'" },
     { name = "google-cloud-pubsub", marker = "extra == 'gcp'" },
     { name = "google-cloud-storage", marker = "extra == 'gcp'" },
-    { name = "goresolver", marker = "python_full_version >= '3.12' and extra == 'optional'" },
     { name = "granian", extras = ["pname"], specifier = ">=2.8.0" },
     { name = "graphviz", marker = "extra == 'optional'", specifier = ">=0.8.4" },
     { name = "greenlet", specifier = ">=3.0.3" },
@@ -737,7 +718,6 @@ requires-dist = [
     { name = "pyguacamole", specifier = ">=0.11" },
     { name = "pymongo", specifier = ">=4.18.2" },
     { name = "pyre2", specifier = ">=0.3.14" },
-    { name = "pysocks", specifier = ">=1.5.6,!=1.5.7" },
     { name = "python-dateutil", specifier = "==2.9.0.post0" },
     { name = "python-msi", specifier = ">=0.0.0a3" },
     { name = "python-tlsh", specifier = "==4.5.0" },
@@ -1279,15 +1259,6 @@ wheels = [
 ]
 
 [[package]]
-name = "dill"
-version = "0.4.1"
-source = { registry = "https://pypi.org/simple" }
-sdist = { url = "https://files.pythonhosted.org/packages/81/e1/56027a71e31b02ddc53c7d65b01e68edf64dea2932122fe7746a516f75d5/dill-0.4.1.tar.gz", hash = "sha256:423092df4182177d4d8ba8290c8a5b640c66ab35ec7da59ccfa00f6fa3eea5fa", size = 187315, upload-time = "2026-01-19T02:36:56.85Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/1e/77/dc8c558f7593132cf8fefec57c4f60c83b16941c574ac5f619abb3ae7933/dill-0.4.1-py3-none-any.whl", hash = "sha256:1e1ce33e978ae97fcfcff5638477032b801c46c7c65cf717f95fbc2248f79a9d", size = 120019, upload-time = "2026-01-19T02:36:55.663Z" },
-]
-
-[[package]]
 name = "distlib"
 version = "0.4.4"
 source = { registry = "https://pypi.org/simple" }
@@ -1321,6 +1292,12 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/3e/36/bf94a4ba9dc77ee289c0ff1bad9c751915fc5b648a986c33ed82a3bb3197/django_allauth-65.21.1.tar.gz", hash = "sha256:128344e260a22b62796747be0a2249ad9488a509c1aa34ab35e3fcf22862dd9e", size = 2309127, upload-time = "2026-10-30T18:27:34.273Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/97/8c/b497051da2f3d0727eacaf8e91d0557af3e5d3da2087a08553082e1ef0ff/django_allauth-65.21.1-py3-none-any.whl", hash = "sha256:7bdf018c9f3f0a32c80677f84e7777272d9c833b180bd6734314c4831c802a9e", size = 2078751, upload-time = "2026-10-30T18:27:31.165Z" },
+]
+
+[package.optional-dependencies]
+mfa = [
+    { name = "fido2" },
+    { name = "qrcode" },
 ]
 
 [[package]]
@@ -1852,33 +1829,6 @@ wheels = [
 ]
 
 [[package]]
-name = "gittoolfetcher"
-version = "1.2.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "multiprocess" },
-    { name = "requests" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/29/e3/34b29c9cb48b9eeb7f87915e9da9ecd330f2878f558811abf49a42d15957/gittoolfetcher-1.2.1.tar.gz", hash = "sha256:0c9bdcffed82c797e17896e17d779d09c3ec84846c10a5489ca42c850e97d970", size = 12188, upload-time = "2026-01-19T10:41:10.257Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/37/81/1e06c68c1f702aac0b5b45d57d7d2d70c2887413a466faf631bb82776a73/gittoolfetcher-1.2.1-py3-none-any.whl", hash = "sha256:e8bf26827108e1ef67f4a37ca04f2e0ccd6a92d2156683261c9b03056b8976c6", size = 14263, upload-time = "2026-01-19T10:41:08.751Z" },
-]
-
-[[package]]
-name = "gographer"
-version = "1.2.2"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ae/a1/bc33c7cc5803c9181177c291adf6be8181f644c1f29eb969caba7d7ce4e0/gographer-1.2.2-cp314-cp314-macosx_10_12_x86_64.whl", hash = "sha256:3a7fd9f57ded390b42d728ba3a4f63c304824c2f7663d9eab68e45c2412c96ca", size = 4105100, upload-time = "2025-12-31T15:23:33.704Z" },
-    { url = "https://files.pythonhosted.org/packages/7d/4d/43a15e1f54c525f1cafa67da0a19bd9164a89f2ce1340e16755ee96de558/gographer-1.2.2-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:31a233df20661950bf0aa12dc073fb684f08bbaf665b1e07c619bcd3306e4292", size = 4076997, upload-time = "2025-12-31T15:23:35.131Z" },
-    { url = "https://files.pythonhosted.org/packages/64/17/26e4fd1c3a5df0a60a011f05d7c0cf09fcc21767f7c50834b0970627d417/gographer-1.2.2-cp314-cp314-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:7c2cd2c978604014105b7546a1c50a9c5ddca4792894a6739edfc363d3c267ef", size = 4431907, upload-time = "2025-12-31T15:23:36.803Z" },
-    { url = "https://files.pythonhosted.org/packages/a4/e6/e9492059575c16c54f54d08004dd54e7878971b1c97795a63c3d62f0fc01/gographer-1.2.2-cp314-cp314-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:0415e5020c4f45637d718e13c795738836d62e4a3274cb00f5d5797e5735e9db", size = 4468566, upload-time = "2025-12-31T15:23:38.768Z" },
-    { url = "https://files.pythonhosted.org/packages/00/c3/158d4fcc083fadda597fa9ea51f8bf00f6f943c7dd79c77434beb06059f9/gographer-1.2.2-cp314-cp314-win32.whl", hash = "sha256:06914700ab7ecac823ef342c43e969ecb56673ca3e07ffe0082355d80fc35d40", size = 3767231, upload-time = "2025-12-31T15:23:40.129Z" },
-    { url = "https://files.pythonhosted.org/packages/3f/d2/ceac5a001a4117dc318ba5fbcedfa96fa45a23a27b6ca404a88023da6962/gographer-1.2.2-cp314-cp314-win_amd64.whl", hash = "sha256:dc7eec6bddd9e1cf3890319f4be638f00352c55dcac388b152df75cd0b835af1", size = 4084079, upload-time = "2025-12-31T15:23:41.616Z" },
-    { url = "https://files.pythonhosted.org/packages/40/40/c35f12d5835435198fccfa8a4ffdacb3896de789a0c885f7ff829ea4dcb2/gographer-1.2.2-cp314-cp314-win_arm64.whl", hash = "sha256:a639c8ad9760e831ef2d14564310f453583184f082b0d17a51110c8353be291b", size = 3764656, upload-time = "2025-12-31T15:23:42.967Z" },
-]
-
-[[package]]
 name = "google-api-core"
 version = "2.30.0"
 source = { registry = "https://pypi.org/simple" }
@@ -2002,38 +1952,6 @@ wheels = [
 [package.optional-dependencies]
 grpc = [
     { name = "grpcio" },
-]
-
-[[package]]
-name = "goresolver"
-version = "1.4.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "gographer" },
-    { name = "gostrap" },
-    { name = "lief" },
-    { name = "multiprocess" },
-    { name = "pygments" },
-    { name = "yara-python" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b7/ae/e084711be2db4515ee1988910030f7cf28b24c0d12aba27d6f8a21983d90/goresolver-1.4.1.tar.gz", hash = "sha256:5c98306ed4bd932a58ec2822323d1a2f06c91b50aaed40fda921d5192fae268b", size = 44587, upload-time = "2026-01-26T11:32:01.284Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/88/a5/d18814669e252340a5f4b6f79f39d145906e41053581c52fe337c4b648ea/goresolver-1.4.1-py3-none-any.whl", hash = "sha256:8a084c9b937cbb97fad557b97138ad7a33bbaef503a42eed38778cd796e4834b", size = 44119, upload-time = "2026-01-26T11:31:59.881Z" },
-]
-
-[[package]]
-name = "gostrap"
-version = "1.1.2"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "argparse" },
-    { name = "gittoolfetcher" },
-    { name = "multiprocess" },
-    { name = "yaspin" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/49/6a/eb43b246ca2c96da854af29c6bdd73cb8e98283184a8b154147d72621eba/gostrap-1.1.2.tar.gz", hash = "sha256:3e0d5ea989ffc0e1e8b3955dbbd95dc93aaf2266c5cf29c98ea4681f3b6dff64", size = 10657, upload-time = "2026-01-19T10:47:29.064Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/ef/6b/f2963c96a71e9b094a7217e93d82386e9f82f9eb6b918bd0c3dea86d933c/gostrap-1.1.2-py3-none-any.whl", hash = "sha256:e7e079490a438d2142125d039c560ff43bd78e89833bc7e20ae78a20a7e8318e", size = 11003, upload-time = "2026-01-19T10:47:28.047Z" },
 ]
 
 [[package]]
@@ -2763,23 +2681,6 @@ version = "11.10.0"
 source = { directory = "/home/cuckoo/libvirt-python-11.10.0" }
 
 [[package]]
-name = "lief"
-version = "0.16.7"
-source = { registry = "https://pypi.org/simple" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/81/cc/d4d8c17ff7083426ee0449f3d92f066b3bccaa8ae0151d589983f7256f53/lief-0.16.7-cp314-cp314-macosx_11_0_arm64.whl", hash = "sha256:134c672f62248a18a394d8e1e83ecea3d810188e252e617f8befad0d4daa2c63", size = 2643538, upload-time = "2025-10-05T11:24:26.368Z" },
-    { url = "https://files.pythonhosted.org/packages/fb/00/94f5ddd829b701355a1565568bf400ed3a16c14e0b36df6db3e65f07fa83/lief-0.16.7-cp314-cp314-macosx_11_0_x86_64.whl", hash = "sha256:fb3f20672887556491e6c0c669b17c813a5c890a9d7e1727695ca7abff63fe62", size = 2748736, upload-time = "2025-10-05T11:24:28.363Z" },
-    { url = "https://files.pythonhosted.org/packages/0e/56/6ce642771102e37750b3a88c56a2fff1f48a9d795ee82b2151601c602ee9/lief-0.16.7-cp314-cp314-manylinux2014_aarch64.whl", hash = "sha256:7e337db70e9bd0cd263efd7f9f993eb21181c2bcaf32c509747285963230bce2", size = 3230769, upload-time = "2025-10-05T11:24:30.065Z" },
-    { url = "https://files.pythonhosted.org/packages/85/fb/61922277d967061aa330c9fcf5abda0969ae7f4120f78fa6de60d3a1b596/lief-0.16.7-cp314-cp314-manylinux_2_28_i686.whl", hash = "sha256:80a6e15a6da334f8a2d8ca90bfa79ee502e99ec98776140eaef478cac35f2e8b", size = 3065509, upload-time = "2025-10-05T11:24:32.248Z" },
-    { url = "https://files.pythonhosted.org/packages/c3/b7/b2d0d700b65f704cfadec7e66915a1ff1f16ab222587e88d528d94d70fde/lief-0.16.7-cp314-cp314-manylinux_2_28_x86_64.whl", hash = "sha256:b84e266c7bc5130aec44d67e1f27ada0da5be29d6a516b5e7279d7664eb31cfe", size = 3006840, upload-time = "2025-10-05T11:24:34.236Z" },
-    { url = "https://files.pythonhosted.org/packages/ad/93/f108ea82f364c32ae6fb5aab1ab096791d9ee96f5c57c8df726746fa2b28/lief-0.16.7-cp314-cp314-musllinux_1_2_aarch64.whl", hash = "sha256:d01bb63ecac85c221ca889da41f2a76a3d2e6eadf934dd184ffe2e8dcc853ab8", size = 3202852, upload-time = "2025-10-05T11:24:35.695Z" },
-    { url = "https://files.pythonhosted.org/packages/b7/77/aacb67f62216f3e02a9d0ec158740451e3efe4168b3333f4a62a913975ae/lief-0.16.7-cp314-cp314-musllinux_1_2_i686.whl", hash = "sha256:d041fbff28420cda3a419ffb8f80160b4f8cbf3ba60ce494c4ce9085630715e6", size = 3505604, upload-time = "2025-10-05T11:24:37.171Z" },
-    { url = "https://files.pythonhosted.org/packages/5d/e6/872327245872108e538480d9c5323975fb0b48861a181948ada0955ca0ec/lief-0.16.7-cp314-cp314-musllinux_1_2_x86_64.whl", hash = "sha256:86ff075577e9951b8f928cbe861ec48e66d7d954bc02e89cb2fdfda50e3b940a", size = 3314157, upload-time = "2025-10-05T11:24:39.254Z" },
-    { url = "https://files.pythonhosted.org/packages/78/c2/4591fabd7ac62d403bda09493febfb755b4dc8d9717e886a2f434b0262d9/lief-0.16.7-cp314-cp314-win32.whl", hash = "sha256:f8b0df937db6870a58ce8340580cd7c154a54178819fc1cd15a8a1619460ad53", size = 3048546, upload-time = "2025-10-05T11:24:40.683Z" },
-    { url = "https://files.pythonhosted.org/packages/86/f1/fa370229e6012645ba3d5156d372f8ae28b2189c99bf300a09c330817e51/lief-0.16.7-cp314-cp314-win_amd64.whl", hash = "sha256:c808e73d8ece0dc7055f6e555e627fecd272cb245fb112a8a3e6c91339d88bc7", size = 3176209, upload-time = "2025-10-05T11:24:42.305Z" },
-]
-
-[[package]]
 name = "lnkparse3"
 version = "1.5.0"
 source = { registry = "https://pypi.org/simple" }
@@ -3434,23 +3335,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/00/2f/45eb8700ee15716cc22f5b42592b4d5bc1ca65c880179c2c10e42fd6f0b4/multidict-7.2.1-cp315-cp315t-win_amd64.whl", hash = "sha256:25ebc4208d9098f77caeb16df895a0e56eb6c3b22870ac4e3ec43e0a9d6a33b6", size = 101193, upload-time = "2026-10-24T20:41:34.124Z" },
     { url = "https://files.pythonhosted.org/packages/7b/80/37d26f26d20b937344cfd68d9a1f57d8bc4f64adae416fc6828a7f8c8a10/multidict-7.2.1-cp315-cp315t-win_arm64.whl", hash = "sha256:4d61be3725016ef5db3543c95f1f062d7d150ba776582d959a982af88e75fa55", size = 98863, upload-time = "2026-10-24T20:40:59.146Z" },
     { url = "https://files.pythonhosted.org/packages/9d/96/1aaad0e5df33f1f5af21775c411349c0234a6edd581ea403bc81919a6eab/multidict-7.2.1-py3-none-any.whl", hash = "sha256:08ea94663d9e7c25d14d78222f7aee906c472d4837766bec62477c38f6e419dc", size = 28145, upload-time = "2026-10-24T20:40:59.159Z" },
-]
-
-[[package]]
-name = "multiprocess"
-version = "0.70.19"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "dill" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/a2/f2/e783ac7f2aeeed14e9e12801f22529cc7e6b7ab80928d6dcce4e9f00922d/multiprocess-0.70.19.tar.gz", hash = "sha256:952021e0e6c55a4a9fe4cd787895b86e239a40e76802a789d6305398d3975897", size = 2079989, upload-time = "2026-01-19T06:47:39.744Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/e3/45/8004d1e6b9185c1a444d6b55ac5682acf9d98035e54386d967366035a03a/multiprocess-0.70.19-py310-none-any.whl", hash = "sha256:97404393419dcb2a8385910864eedf47a3cadf82c66345b44f036420eb0b5d87", size = 134948, upload-time = "2026-01-19T06:47:32.325Z" },
-    { url = "https://files.pythonhosted.org/packages/86/c2/dec9722dc3474c164a0b6bcd9a7ed7da542c98af8cabce05374abab35edd/multiprocess-0.70.19-py311-none-any.whl", hash = "sha256:928851ae7973aea4ce0eaf330bbdafb2e01398a91518d5c8818802845564f45c", size = 144457, upload-time = "2026-01-19T06:47:33.711Z" },
-    { url = "https://files.pythonhosted.org/packages/71/70/38998b950a97ea279e6bd657575d22d1a2047256caf707d9a10fbce4f065/multiprocess-0.70.19-py312-none-any.whl", hash = "sha256:3a56c0e85dd5025161bac5ce138dcac1e49174c7d8e74596537e729fd5c53c28", size = 150281, upload-time = "2026-01-19T06:47:35.037Z" },
-    { url = "https://files.pythonhosted.org/packages/7f/74/d2c27e03cb84251dfe7249b8e82923643c6d48fa4883b9476b025e7dc7eb/multiprocess-0.70.19-py313-none-any.whl", hash = "sha256:8d5eb4ec5017ba2fab4e34a747c6d2c2b6fecfe9e7236e77988db91580ada952", size = 156414, upload-time = "2026-01-19T06:47:35.915Z" },
-    { url = "https://files.pythonhosted.org/packages/a0/61/af9115673a5870fd885247e2f1b68c4f1197737da315b520a91c757a861a/multiprocess-0.70.19-py314-none-any.whl", hash = "sha256:e8cc7fbdff15c0613f0a1f1f8744bef961b0a164c0ca29bdff53e9d2d93c5e5f", size = 160318, upload-time = "2026-01-19T06:47:37.497Z" },
-    { url = "https://files.pythonhosted.org/packages/7e/82/69e539c4c2027f1e1697e09aaa2449243085a0edf81ae2c6341e84d769b6/multiprocess-0.70.19-py39-none-any.whl", hash = "sha256:0d4b4397ed669d371c81dcd1ef33fd384a44d6c3de1bd0ca7ac06d837720d3c5", size = 133477, upload-time = "2026-01-19T06:47:38.619Z" },
 ]
 
 [[package]]
@@ -4956,6 +4840,18 @@ wheels = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "8.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/8f/b2/7fc2931bfae0af02d5f53b174e9cf701adbb35f39d69c2af63d4a39f81a9/qrcode-8.2.tar.gz", hash = "sha256:35c3f2a4172b33136ab9f6b3ef1c00260dd2f66f858f24d88418a015f446506c", size = 43317, upload-time = "2025-05-01T15:44:24.726Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/dd/b8/d2d6d731733f51684bbf76bf34dab3b70a9148e8f2cef2bb544fccec681a/qrcode-8.2-py3-none-any.whl", hash = "sha256:16e64e0716c14960108e85d853062c9e8bba5ca8252c0b4d0231b9df4060ff4f", size = 45986, upload-time = "2025-05-01T15:44:22.781Z" },
+]
+
+[[package]]
 name = "questionary"
 version = "2.1.1"
 source = { registry = "https://pypi.org/simple" }
@@ -5093,6 +4989,11 @@ dependencies = [
 sdist = { url = "https://files.pythonhosted.org/packages/ac/c3/e2a2b89f2d3e2179abd6d00ebd70bff6273f37fb3e0cc209f48b39d00cbf/requests-2.34.2.tar.gz", hash = "sha256:f288924cae4e29463698d6d60bc6a4da69c89185ad1e0bcc4104f584e960b9ed", size = 142856, upload-time = "2026-05-14T19:25:27.735Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/a0/f4/c67b0b3f1b9245e8d266f0f112c500d50e5b4e83cb6f3b71b6528104182a/requests-2.34.2-py3-none-any.whl", hash = "sha256:2a0d60c172f83ac6ab31e4554906c0f3b3588d37b5cb939b1c061f4907e278e0", size = 73075, upload-time = "2026-05-14T19:25:26.443Z" },
+]
+
+[package.optional-dependencies]
+socks = [
+    { name = "pysocks" },
 ]
 
 [[package]]
@@ -6146,18 +6047,6 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/f9/86/0f0dccb6e59a9e7f122c5afd43568b1d31b8ab7dda5f1b01fb5c7025c9a9/yarl-1.22.0-cp314-cp314t-win_amd64.whl", hash = "sha256:9fb17ea16e972c63d25d4a97f016d235c78dd2344820eb35bc034bc32012ee27", size = 96292, upload-time = "2025-10-06T14:12:15.398Z" },
     { url = "https://files.pythonhosted.org/packages/48/b7/503c98092fb3b344a179579f55814b613c1fbb1c23b3ec14a7b008a66a6e/yarl-1.22.0-cp314-cp314t-win_arm64.whl", hash = "sha256:9f6d73c1436b934e3f01df1e1b21ff765cd1d28c77dfb9ace207f746d4610ee1", size = 85171, upload-time = "2025-10-06T14:12:16.935Z" },
     { url = "https://files.pythonhosted.org/packages/73/ae/b48f95715333080afb75a4504487cbe142cae1268afc482d06692d605ae6/yarl-1.22.0-py3-none-any.whl", hash = "sha256:1380560bdba02b6b6c90de54133c81c9f2a453dee9912fe58c1dcced1edb7cff", size = 46814, upload-time = "2025-10-06T14:12:53.872Z" },
-]
-
-[[package]]
-name = "yaspin"
-version = "3.4.0"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "termcolor" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/8d/c5/826a862dcfcb9e85321f96d6f1b4b96b3b9bf37df6f63dce9cffd0b17053/yaspin-3.4.0.tar.gz", hash = "sha256:a83a81ac7a9d161e116fb668a7e4d10d87fb18d02b4b08a17b7e472f465f3c90", size = 42396, upload-time = "2025-12-06T12:33:51.889Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/6f/7403e6ae864a0a7f1cdd8814d39690062766e141339127f2b3469201ff6f/yaspin-3.4.0-py3-none-any.whl", hash = "sha256:2a40572a38d39846d0df0a421733459481b7da17789f7a2618c3181bb0a82819", size = 21822, upload-time = "2025-12-06T12:33:50.633Z" },
 ]
 
 [[package]]
