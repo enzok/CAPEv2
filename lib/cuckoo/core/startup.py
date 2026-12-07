@@ -447,7 +447,7 @@ def init_logging(level: int):
     path = os.path.join(CUCKOO_ROOT, "log", "cuckoo.log")
     if logconf.log_rotation.enabled:
         days = logconf.log_rotation.backup_count or 7
-        interval = logconf.log_rotation.interval
+        interval = logconf.log_rotation.interval or "midnight"
         fh = logging.handlers.TimedRotatingFileHandler(path, when=interval, backupCount=int(days))
     else:
         fh = logging.handlers.WatchedFileHandler(path)
