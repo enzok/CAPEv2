@@ -7,7 +7,6 @@ import base64
 import contextlib
 import enum
 import errno
-import hashlib
 import hmac
 import http.server
 import ipaddress
@@ -29,7 +28,6 @@ import traceback
 from email.message import EmailMessage
 from email.parser import BytesHeaderParser
 from email.policy import default as email_policy
-from functools import wraps
 from io import BufferedIOBase, BytesIO, StringIO
 from threading import Lock, RLock, Thread, local as thread_local
 from typing import Any, Dict, IO, Iterable, Optional, Tuple, Union
@@ -51,7 +49,7 @@ if sys.version_info[:2] < (3, 6):
 #if sys.maxsize > 2**32 and sys.platform == "win32":
 #    sys.exit("You should install python3 x86! not x64")
 
-AGENT_VERSION = "0.27"
+AGENT_VERSION = "0.28"
 AGENT_FEATURES = [
     "execpy",
     "execute",
@@ -647,7 +645,6 @@ class MiniHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
         request.form = {}
         request.files = {}
         request.method = "DELETE"
-        request.headers = self.headers
         if not self.httpd.is_client_allowed(self.path, request.method):
             return
         try:
@@ -984,20 +981,6 @@ def json_success(message: str, status_code=200, **kwargs) -> jsonify:
     return jsonify(message=message, status_code=status_code, **kwargs)
 
 
-def require_auth(fn):
-    @wraps(fn)
-    def wrapper(*args, **kwargs):
-        expected_token = os.environ.get("X_CAPE_AUTH_TOKEN")
-        # When no token has been provisioned, authentication is disabled.
-        if not expected_token:
-            return fn(*args, **kwargs)
-        token = request.headers.get("X-CAPE-Auth-Token") or ""
-        if not hmac.compare_digest(token, expected_token):
-            return json_error(403, "Unauthorized")
-        return fn(*args, **kwargs)
-    return wrapper
-
-
 @app.route("/")
 def get_index():
     is_admin = isAdmin()
@@ -1124,7 +1107,6 @@ def delete_mutex():
 
 
 @app.route("/status", methods=["POST"])
-@require_auth
 def put_status():
     try:
         status = Status(request.form.get("status"))
@@ -1133,12 +1115,15 @@ def put_status():
 
     description = request.form.get("description")
     with _STATE_LOCK:
-        # Reject in-guest attempts to set terminal statuses; the host derives the
-        # final analysis state from the async subprocess exit, not from HTTP POSTs.
-        if status in TERMINAL_STATUSES:
-            if request.client_ip == "127.0.0.1":
-                return json_error(403, "Unauthorized")
+        # Once the host has provisioned a task token at pinning, only callers holding it (the
+        # analyzer) may set the status, so other in-guest code can't end the analysis early.
+        token = state.get("auth_token")
+        if token and not hmac.compare_digest(request.headers.get("X-CAPE-Auth-Token") or "", token):
+            return json_error(403, "Unauthorized")
 
+        # If the new status is terminal, unset the async subprocess so /status reports
+        # the final analysis state rather than the child process state.
+        if status in TERMINAL_STATUSES:
             state["async_subprocess"] = None
 
         state["status"] = status
@@ -1450,19 +1435,6 @@ def do_browser_ext():
             ext_filepath = "bext_" + "".join(random.choice(string.ascii_letters) for _ in range(11)) + ".json"
             AGENT_BROWSER_EXT_PATH = os.path.join(ext_tmpdir, ext_filepath)
         if network_data:
-            token = os.environ.get("X_CAPE_AUTH_TOKEN", "")
-            if token:
-                # Sign the payload with an HMAC over its content so the guest-side
-                # collector can reject logs it did not originate.
-                try:
-                    data = json.loads(network_data)
-                    if isinstance(data, dict):
-                        data.pop("signature", None)
-                        canonical = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
-                        data["signature"] = hmac.new(token.encode(), canonical, hashlib.sha256).hexdigest()
-                        network_data = json.dumps(data)
-                except Exception as exc:
-                    print(f"failed to sign browser extension log: {exc}")
             try:
                 write_file_atomic(AGENT_BROWSER_EXT_PATH, network_data)
             except Exception:
@@ -1477,11 +1449,11 @@ def do_pinning():
             return json_error(500, "Agent has already been pinned to an IP!")
 
         state["client_ip"] = request.client_ip
+        # Kept in agent memory only: never put it in os.environ, which the analyzer and the
+        # sample inherit and which /environ returns.
         token = request.headers.get("X-CAPE-Auth-Token")
         if token:
-            os.environ["X_CAPE_AUTH_TOKEN"] = token
-        else:
-            print("no auth token supplied during pinning; agent authentication is disabled")
+            state["auth_token"] = token
     return json_success("Successfully pinned Agent", client_ip=request.client_ip)
 
 

@@ -2,9 +2,6 @@
 
 import base64
 import datetime
-import glob
-import hashlib
-import hmac
 import io
 import json
 import multiprocessing
@@ -201,7 +198,6 @@ class TestAgent:
     agent_process: Optional[multiprocessing.Process] = None
 
     def setup_method(self):
-        os.environ["X_CAPE_AUTH_TOKEN"] = "test-token"
         agent.state = {"status": agent.Status.INIT, "description": "", "async_subprocess": None}
         ev = multiprocessing.Event()
         self.agent_process = multiprocessing.Process(
@@ -292,15 +288,10 @@ class TestAgent:
         return filepath
 
     @staticmethod
-    def post_form(url_part, form_data, expected_status=200, files=None, headers=None):
+    def post_form(url_part, form_data, expected_status=200, files=None):
         """Post to the URL and return the json."""
         url = urljoin(BASE_URL, url_part)
-        if headers is None:
-            headers = {}
-        token = os.environ.get("X_CAPE_AUTH_TOKEN")
-        if token and "X-CAPE-Auth-Token" not in headers:
-            headers["X-CAPE-Auth-Token"] = token
-        r = requests.post(url, data=form_data, files=files, headers=headers)
+        r = requests.post(url, data=form_data, files=files)
         assert r.status_code == expected_status
         js = r.json()
         return js
@@ -317,31 +308,22 @@ class TestAgent:
         assert "pinning" in js["features"]
 
     def test_status_write_valid_text(self):
-        """Write a status of 'running'."""
-        # First, confirm the status is NOT 'running'.
-        _ = self.confirm_status(str(agent.Status.INIT))
-        form = {"status": "running"}
-        url_part = "status"
-        _ = self.post_form(url_part, form)
-        _ = self.confirm_status(str(agent.Status.RUNNING))
-
-    def test_status_write_terminal_rejected(self):
-        """Writing a terminal status ('exception') is rejected."""
+        """Write a status of 'exception'."""
+        # First, confirm the status is NOT 'exception'.
         _ = self.confirm_status(str(agent.Status.INIT))
         form = {"status": "exception"}
         url_part = "status"
-        js = self.post_form(url_part, form, expected_status=403)
-        assert js["message"] == "Unauthorized"
-        assert js["error_code"] == 403
-        _ = self.confirm_status(str(agent.Status.INIT))
+        _ = self.post_form(url_part, form)
+        _ = self.confirm_status(str(agent.Status.EXCEPTION))
 
-    def test_status_write_unauthorized(self):
-        """Writing a status without correct token is rejected."""
-        form = {"status": "running"}
+    def test_status_write_valid_number(self):
+        """Write a status of '5'."""
+        # First, confirm the status is NOT 'exception'.
+        _ = self.confirm_status(str(agent.Status.INIT))
+        form = {"status": 5}
         url_part = "status"
-        js = self.post_form(url_part, form, expected_status=403, headers={"X-CAPE-Auth-Token": "wrong-token"})
-        assert js["message"] == "Unauthorized"
-        assert js["error_code"] == 403
+        _ = self.post_form(url_part, form)
+        _ = self.confirm_status(str(agent.Status.EXCEPTION))
 
     def test_status_write_invalid(self):
         """Fail to provide a valid status."""
@@ -730,7 +712,7 @@ class TestAgent:
         assert "process_id" not in js
 
     def test_async_manual_status_override(self):
-        """Test that a manual terminal status update via HTTP POST is rejected and doesn't override an in-progress async process."""
+        """Test that a manual status update overrides an in-progress async process."""
         # Upload a Python file that sleeps for a short period, to ensure the
         # async subprocess is running while we override the status.
         file_contents = (
@@ -747,17 +729,15 @@ class TestAgent:
         # While the subprocess is running, the status should initially be RUNNING.
         self.confirm_status(str(agent.Status.RUNNING))
 
-        # Manually override the status to COMPLETE via POST /status (should be rejected).
+        # Manually override the status to COMPLETE via POST /status.
         override_form = {
             "status": str(agent.Status.COMPLETE),
             "description": "beep boop"
         }
-        status_resp = self.post_form("status", override_form, expected_status=403)
-        assert status_resp.get("message") == "Unauthorized"
-        assert status_resp.get("error_code") == 403
+        status_resp = self.post_form("status", override_form)
+        assert status_resp.get("message") == "Analysis status updated"
 
-        # Confirm status remains RUNNING
-        self.confirm_status(str(agent.Status.RUNNING))
+        self.confirm_status(str(agent.Status.COMPLETE))
 
     def test_execute(self):
         """Test executing the 'date' command."""
@@ -842,74 +822,24 @@ class TestAgent:
         js = r.json()
         assert js["message"] == "Agent has already been pinned to an IP!"
 
-    def test_browser_extension(self):
-        form = {"networkData": '{"url": "https://example.com"}'}
-        js = self.post_form("browser_extension", form)
-        assert js["message"] == "OK"
-        temp_dir = tempfile.gettempdir()
-        found_files = glob.glob(os.path.join(temp_dir, "**/bext_*.json"), recursive=True)
-        assert len(found_files) > 0
-        filepath = found_files[0]
-        with open(filepath, "r") as f:
-            data = json.load(f)
-        assert data.get("url") == "https://example.com"
-        # The agent signs an HMAC over the canonical payload (minus the signature).
-        signature = data.pop("signature", "")
-        canonical = json.dumps(data, sort_keys=True, separators=(",", ":")).encode()
-        expected = hmac.new(b"test-token", canonical, hashlib.sha256).hexdigest()
-        assert signature == expected
-        for path in found_files:
-            try:
-                os.remove(path)
-            except Exception:
-                pass
+    def test_pinning_token_guards_status(self):
+        token = "a" * 64
+        r = requests.get(f"{BASE_URL}/pinning", headers={"X-CAPE-Auth-Token": token})
+        assert r.status_code == 200
 
-    def test_disabled_auth_mode(self):
-        """Test that when agent_auth is disabled (X_CAPE_AUTH_TOKEN is unset), auth is bypassed."""
-        try:
-            requests.get(f"{BASE_URL}/kill")
-        except requests.exceptions.ConnectionError:
-            pass
-        self.agent_process.terminate()
-        self.agent_process.join()
+        # Without the task token, or with the wrong one, the status can't be set.
+        r = requests.post(f"{BASE_URL}/status", data={"status": "complete"})
+        assert r.status_code == 403
+        r = requests.post(f"{BASE_URL}/status", data={"status": "complete"}, headers={"X-CAPE-Auth-Token": "b" * 64})
+        assert r.status_code == 403
+        _ = self.confirm_status(str(agent.Status.INIT))
 
-        old_token = os.environ.pop("X_CAPE_AUTH_TOKEN", None)
-        ev = multiprocessing.Event()
-        self.agent_process = multiprocessing.Process(
-            target=agent.app.run,
-            kwargs={"host": HOST, "port": PORT, "event": ev},
-        )
-        self.agent_process.start()
-        ev.wait(5.0)
+        r = requests.post(f"{BASE_URL}/status", data={"status": "exception"}, headers={"X-CAPE-Auth-Token": token})
+        assert r.status_code == 200
+        _ = self.confirm_status(str(agent.Status.EXCEPTION))
 
-        try:
-            form = {"status": "running"}
-            url = urljoin(BASE_URL, "status")
-            r = requests.post(url, data=form)
-            assert r.status_code == 200
-            js = r.json()
-            assert js["message"] == "Analysis status updated"
-
-            form_terminal = {"status": "exception"}
-            r_term = requests.post(url, data=form_terminal)
-            assert r_term.status_code == 403
-        finally:
-            if old_token:
-                os.environ["X_CAPE_AUTH_TOKEN"] = old_token
-            try:
-                requests.get(f"{BASE_URL}/kill")
-            except requests.exceptions.ConnectionError:
-                pass
-            self.agent_process.terminate()
-            self.agent_process.join()
-
-            ev = multiprocessing.Event()
-            self.agent_process = multiprocessing.Process(
-                target=agent.app.run,
-                kwargs={"host": HOST, "port": PORT, "event": ev},
-            )
-            self.agent_process.start()
-            ev.wait(5.0)
+        # The token stays out of the environment that /environ returns and child processes inherit.
+        assert token not in json.dumps(requests.get(f"{BASE_URL}/environ").json())
 
 
 class TestBrowserExtension:
@@ -1128,9 +1058,8 @@ class TestServerResilienceAndConcurrency:
         assert results["host_allowed"] is True
         assert results["host_status_code"] == 200
         assert results["local_allowed"] is True
-        # Loopback terminal statuses are rejected; a leaked host client_ip would yield 200.
-        assert results["local_status_code"] == 403
-        assert agent.state["status"] == agent.Status.RUNNING
+        assert results["local_status_code"] == 200
+        assert agent.state["status"] == agent.Status.COMPLETE
 
     def test_shutdown_uses_public_server_shutdown_api(self):
         import threading
@@ -1239,9 +1168,6 @@ class TestServerResilienceAndConcurrency:
 
     def test_terminal_put_not_clobbered_by_concurrent_get(self, monkeypatch):
         import threading
-
-        # put_status() is called directly without an auth header; TestAgent leaves a token in the env.
-        monkeypatch.delenv("X_CAPE_AUTH_TOKEN", raising=False)
 
         in_poll = threading.Event()
         putter_started = threading.Event()

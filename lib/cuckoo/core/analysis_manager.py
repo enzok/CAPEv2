@@ -4,6 +4,7 @@ import functools
 import logging
 import os
 import queue
+import secrets
 import shutil
 import threading
 from typing import Any, Callable, Generator, MutableMapping, Optional, Tuple
@@ -286,8 +287,10 @@ class AnalysisManager(threading.Thread):
             "timeout": self.task.timeout or self.cfg.timeouts.default,
         }
 
-        if self.cfg.agent_security.get("agent_auth", False):
-            options["token"] = self.task.token
+        if self.cfg.agent_security.agent_auth:
+            # Fresh per task: the guest agent is given it at pinning and the analyzer reads it from
+            # analysis.conf, so only the analyzer can set the analysis status.
+            options["token"] = secrets.token_hex(32)
 
         if self.task.category == "file":
             file_obj = File(self.task.target)

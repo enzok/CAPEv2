@@ -4,11 +4,8 @@ import (
 	"archive/zip"
 	"bytes"
 	"context"
-	"crypto/hmac"
-	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/base64"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -25,7 +22,6 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -33,7 +29,7 @@ import (
 )
 
 const (
-	AgentVersion   = "0.27"
+	AgentVersion   = "0.28"
 	Base64Encoding = "base64"
 
 	// Uploaded files larger than this are spilled to a temporary file (same as agent.py).
@@ -183,6 +179,9 @@ type State struct {
 	Description     string
 	AsyncSubprocess *asyncProcess
 	ClientIP        string
+	// AuthToken is the per-task token the host sends at pinning. It lives only in agent
+	// memory: the environment would leak it to the analyzer, the sample and /environ.
+	AuthToken string
 }
 
 var state = State{
@@ -646,14 +645,6 @@ func handleGetStatus(w http.ResponseWriter, r *agentRequest) {
 }
 
 func handlePostStatus(w http.ResponseWriter, r *agentRequest) {
-	if expected := os.Getenv("X_CAPE_AUTH_TOKEN"); expected != "" {
-		token := r.Header.Get("X-CAPE-Auth-Token")
-		if subtle.ConstantTimeCompare([]byte(token), []byte(expected)) != 1 {
-			jsonError(w, 403, "Unauthorized")
-			return
-		}
-	}
-
 	status, ok := parseStatus(r.form["status"])
 	if !ok {
 		jsonError(w, 400, "No valid status has been provided")
@@ -663,13 +654,17 @@ func handlePostStatus(w http.ResponseWriter, r *agentRequest) {
 	state.Lock()
 	defer state.Unlock()
 
-	if TerminalStatuses[status] {
-		// Reject in-guest attempts to set terminal statuses; the final state
-		// comes from the async subprocess exit, not from HTTP POSTs.
-		if r.clientIP == "127.0.0.1" || r.clientIP == "::1" {
+	// Once the host has provisioned a task token at pinning, only callers holding it (the
+	// analyzer) may set the status, so other in-guest code can't end the analysis early.
+	if state.AuthToken != "" {
+		token := r.Header.Get("X-CAPE-Auth-Token")
+		if subtle.ConstantTimeCompare([]byte(token), []byte(state.AuthToken)) != 1 {
 			jsonError(w, 403, "Unauthorized")
 			return
 		}
+	}
+
+	if TerminalStatuses[status] {
 		state.AsyncSubprocess = nil
 	}
 
@@ -1283,7 +1278,7 @@ func handlePinning(w http.ResponseWriter, r *agentRequest) {
 
 	state.ClientIP = r.clientIP
 	if token := r.Header.Get("X-CAPE-Auth-Token"); token != "" {
-		os.Setenv("X_CAPE_AUTH_TOKEN", token)
+		state.AuthToken = token
 	} else {
 		logOut.Println("no auth token supplied during pinning; agent authentication is disabled")
 	}
@@ -1325,13 +1320,6 @@ func handleBrowserExtension(w http.ResponseWriter, r *agentRequest) {
 
 	data := r.form["networkData"]
 	if data != "" {
-		if token := os.Getenv("X_CAPE_AUTH_TOKEN"); token != "" {
-			if signed, err := signNetworkData(data, token); err == nil {
-				data = signed
-			} else {
-				logOut.Printf("failed to sign browser extension log: %v\n", err)
-			}
-		}
 		if err := writeFileAtomic(agentBrowserExtPath, data); err != nil {
 			jsonException(w, "Error writing the browser extension log", err)
 			return
@@ -1382,129 +1370,4 @@ func GetLocalIP() string {
 		}
 	}
 	return ""
-}
-
-// signNetworkData adds an HMAC-SHA256 "signature" over the JSON payload so the
-// guest-side browsermonitor can reject logs the agent did not originate. The
-// canonical form must byte-match Python's
-// json.dumps(data, sort_keys=True, separators=(",", ":")), which it verifies with.
-func signNetworkData(data, token string) (string, error) {
-	dec := json.NewDecoder(strings.NewReader(data))
-	dec.UseNumber()
-	var v interface{}
-	if err := dec.Decode(&v); err != nil {
-		return "", err
-	}
-	if _, err := dec.Token(); err != io.EOF {
-		return "", fmt.Errorf("trailing data after JSON value")
-	}
-	obj, ok := v.(map[string]interface{})
-	if !ok {
-		return data, nil
-	}
-	delete(obj, "signature")
-	var canonical strings.Builder
-	writePyJSON(&canonical, obj)
-	mac := hmac.New(sha256.New, []byte(token))
-	mac.Write([]byte(canonical.String()))
-	obj["signature"] = hex.EncodeToString(mac.Sum(nil))
-	// Written with the same ASCII-only encoder, as Python's json.dumps does.
-	var out strings.Builder
-	writePyJSON(&out, obj)
-	return out.String(), nil
-}
-
-// writePyJSON encodes v like Python's json.dumps with sort_keys=True,
-// separators=(",", ":") and the default ensure_ascii=True.
-func writePyJSON(b *strings.Builder, v interface{}) {
-	switch t := v.(type) {
-	case nil:
-		b.WriteString("null")
-	case bool:
-		b.WriteString(strconv.FormatBool(t))
-	case json.Number:
-		b.WriteString(pyNumber(t))
-	case string:
-		writePyString(b, t)
-	case []interface{}:
-		b.WriteByte('[')
-		for i, e := range t {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			writePyJSON(b, e)
-		}
-		b.WriteByte(']')
-	case map[string]interface{}:
-		keys := make([]string, 0, len(t))
-		for k := range t {
-			keys = append(keys, k)
-		}
-		sort.Strings(keys)
-		b.WriteByte('{')
-		for i, k := range keys {
-			if i > 0 {
-				b.WriteByte(',')
-			}
-			writePyString(b, k)
-			b.WriteByte(':')
-			writePyJSON(b, t[k])
-		}
-		b.WriteByte('}')
-	}
-}
-
-// pyNumber renders a JSON number the way Python re-serializes it: integers
-// verbatim, floats with repr() (exponent form when exp < -4 or >= 16).
-func pyNumber(n json.Number) string {
-	s := n.String()
-	if !strings.ContainsAny(s, ".eE") {
-		return s
-	}
-	f, err := n.Float64()
-	if err != nil {
-		return s
-	}
-	e := strconv.FormatFloat(f, 'e', -1, 64)
-	exp, _ := strconv.Atoi(e[strings.IndexByte(e, 'e')+1:])
-	if exp < -4 || exp >= 16 {
-		return e
-	}
-	s = strconv.FormatFloat(f, 'f', -1, 64)
-	if !strings.Contains(s, ".") {
-		s += ".0"
-	}
-	return s
-}
-
-func writePyString(b *strings.Builder, s string) {
-	b.WriteByte('"')
-	for _, r := range s {
-		switch r {
-		case '"':
-			b.WriteString(`\"`)
-		case '\\':
-			b.WriteString(`\\`)
-		case '\n':
-			b.WriteString(`\n`)
-		case '\r':
-			b.WriteString(`\r`)
-		case '\t':
-			b.WriteString(`\t`)
-		case '\b':
-			b.WriteString(`\b`)
-		case '\f':
-			b.WriteString(`\f`)
-		default:
-			if r >= 0x20 && r <= 0x7e {
-				b.WriteRune(r)
-			} else if r > 0xffff {
-				r -= 0x10000
-				fmt.Fprintf(b, `\u%04x\u%04x`, 0xd800+(r>>10), 0xdc00+(r&0x3ff))
-			} else {
-				fmt.Fprintf(b, `\u%04x`, r)
-			}
-		}
-	}
-	b.WriteByte('"')
 }
