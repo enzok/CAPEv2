@@ -1,9 +1,7 @@
 import logging
 import ntpath
 import os
-import shutil
 import zipfile
-from pathlib import Path
 
 from lib.common.abstracts import Package
 from lib.common.common import check_file_extension
@@ -18,23 +16,7 @@ log = logging.getLogger(__name__)
 # Store it in extras as nodejs.zip
 NODE_ZIP_NAME = "nodejs.zip"
 NODE_DIR_NAME = "nodejs"
-INTERCEPTOR_NAME = "js_interceptor.js"
-
-
-def _set_windows_env_var(name, value):
-    # Set for current process immediately.
-    os.environ[name] = value
-
-
-def resolve_extras_zip(zip_name):
-    candidates = [
-        os.path.abspath(os.path.join("extras", zip_name)),
-        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", "extras", zip_name)),
-    ]
-    for candidate in candidates:
-        if os.path.exists(candidate):
-            return candidate
-    return candidates[0]
+JS_EXTENSIONS = (".js", ".mjs", ".cjs")
 
 
 def _is_safe_zip_member(extract_root: str, member_name: str) -> bool:
@@ -55,20 +37,36 @@ def _is_safe_zip_member(extract_root: str, member_name: str) -> bool:
         return False
 
 
-def setup_node_environment(node_zip_path=None):
+def script_path(path, extensions):
+    """Keep a supported script extension; give anything else the first one."""
+    if os.path.splitext(path)[-1].lower() in extensions:
+        return path
+    return check_file_extension(path, extensions[0])
+
+
+def setup_node_environment():
     """
     Attempts to unzip a portable Node environment.
     Returns: (path_to_node_exe, None) on success (None, error_message) on failure
+    """
+    return setup_portable_runtime(NODE_ZIP_NAME, NODE_DIR_NAME, "node.exe", "Node")
+
+
+def setup_portable_runtime(zip_name, dir_name, exe_name, label):
+    """
+    Attempts to unzip a portable runtime from extras/<zip_name> into
+    %USERPROFILE%/AppData/Local/app/<dir_name> and put the folder holding <exe_name> on PATH.
+    Returns: (path_to_exe, None) on success (None, error_message) on failure
     """
     try:
         # Determine paths
         user_profile = os.environ.get("USERPROFILE", "C:\\Users\\Admin")
         install_path = os.path.join(user_profile, "AppData", "Local", "app")
 
-        node_bin_path = os.path.join(install_path, NODE_DIR_NAME)
-
-        if node_zip_path is None:
-            node_zip_path = resolve_extras_zip(NODE_ZIP_NAME)
+        # Look for zip in absolute path relative to current execution or fixed 'extras'
+        # Assuming 'extras' is in the current working dir of the analyzer
+        node_zip_path = os.path.abspath(os.path.join("extras", zip_name))
+        node_bin_path = os.path.join(install_path, dir_name)
 
         if not os.path.exists(node_zip_path):
             return None, f"Zip not found at {node_zip_path}"
@@ -82,13 +80,16 @@ def setup_node_environment(node_zip_path=None):
             node_candidates = [
                 member.filename
                 for member in z.infolist()
-                if not member.is_dir() and os.path.basename(member.filename.replace("\\", "/")).lower() == "node.exe"
+                if not member.is_dir() and os.path.basename(member.filename.replace("\\", "/")).lower() == exe_name
             ]
             node_internal_path = min(node_candidates, key=lambda p: p.replace("\\", "/").count("/")) if node_candidates else None
 
             if not node_internal_path:
-                return None, "Archive does not contain node.exe"
+                return None, f"Archive does not contain {exe_name}"
 
+            # 2. Extract
+            # We extract to a specific folder to avoid cluttering if it's a "root-files" zip
+            # We use the zip name (minus extension) as a container folder
             extract_path = node_bin_path
 
             # Security: Validate node.exe member path before constructing target path.
@@ -124,10 +125,23 @@ def setup_node_environment(node_zip_path=None):
 
             return node_exe_path, None
         else:
-            return None, "Extraction finished but node.exe not found on disk."
+            return None, f"Extraction finished but {exe_name} not found on disk."
 
     except (zipfile.BadZipFile, OSError) as e:
-        return None, f"Exception during Node setup: {str(e)}"
+        return None, f"Exception during {label} setup: {str(e)}"
+
+
+def runtime_binary(package, zip_name, dir_name, exe_name, label):
+    """The portable runtime from extras/<zip_name> if there is one, else an installed one."""
+    if os.path.exists(os.path.join("extras", zip_name)):
+        binary, error = setup_portable_runtime(zip_name, dir_name, exe_name, label)
+        if binary:
+            log.info("Using custom %s: %s", label, binary)
+            return binary
+        # Fall through to an installed runtime.
+        log.error("Failed to setup custom %s: %s", label, error)
+    log.info("Falling back to system installed %s", label)
+    return package.get_path(exe_name)
 
 
 class NodeJS(Package):
@@ -150,55 +164,18 @@ class NodeJS(Package):
     option_names = (OPT_ARGUMENTS,)
 
     def start(self, path):
-        path = check_file_extension(path, ".js")
+        path = script_path(path, JS_EXTENSIONS)
         args = self.options.get(OPT_ARGUMENTS, "")
-        target_dir = os.path.dirname(path) or "."
-        interceptor_path = os.path.join(target_dir, INTERCEPTOR_NAME)
 
-        # Fallback only. The js_console auxiliary module is the primary installer: it runs
-        # before any package, writes the interceptor to this same directory and persists
-        # NODE_OPTIONS with setx. This branch covers the case where js_console is disabled
-        # in analysis.conf and an interceptor was placed beside the sample by hand, so it
-        # must never overwrite a value that is already set.
-        if os.environ.get("NODE_OPTIONS"):
-            log.info("NODE_OPTIONS already set, leaving it alone: %s", os.environ["NODE_OPTIONS"])
-        elif os.path.exists(interceptor_path):
-            preload_path = Path(interceptor_path).resolve().as_posix()
-            _set_windows_env_var("NODE_OPTIONS", f'--require "{preload_path}"')
-            log.info("Node interceptor found at %s. Setting NODE_OPTIONS env var with --require.", interceptor_path)
-        else:
-            log.warning("Node interceptor not found at %s. Running without --require.", interceptor_path)
+        # Prepare the argument list
+        # CAPE expects a list of arguments for the process
+        node_args = f'"{path}"'
 
-        node_args = ""
+        # Append additional arguments if they exist
         if args:
-            # Node runtime flags must precede the script target.
-            node_args = f"{node_args} {args}".strip()
-        node_args = f'{node_args} "{path}"'.strip()
+            node_args += f" {args}"
 
-        # 1. Try to set up Custom Node
-        binary = None
-
-        # Check if the zip exists before trying setup
-        node_zip_path = resolve_extras_zip(NODE_ZIP_NAME)
-        if os.path.exists(node_zip_path):
-            custom_bin, error = setup_node_environment(node_zip_path)
-            if custom_bin:
-                binary = custom_bin
-                log.info("Using Custom Node.js: %s", binary)
-            else:
-                log.error("Failed to setup Custom Node: %s", error)
-                # Do NOT return here, fall through to system node
-
-        # 2. Fallback to System Node if custom failed or zip missing
-        if not binary:
-            log.info("Falling back to system installed Node.js")
-            try:
-                binary = self.get_path("node.exe")
-            except Exception:
-                # PATH lookup for installations outside the hardcoded PATHS list.
-                binary = shutil.which("node.exe")
-
-        # 3. Execution
+        binary = runtime_binary(self, NODE_ZIP_NAME, NODE_DIR_NAME, "node.exe", "Node.js")
         if not binary:
             raise CuckooPackageError("Node.js executable not found in custom bundle OR system paths.")
 

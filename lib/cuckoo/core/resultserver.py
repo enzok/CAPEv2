@@ -73,8 +73,8 @@ RESULT_UPLOADABLE = (
     b"CAPE",
     b"aux",
     b"aux/amsi_etw",
-    b"aux/sslkeylogfile",
     b"aux/js_console",
+    b"aux/sslkeylogfile",
     b"browser",
     b"curtain",
     b"debugger",
@@ -94,6 +94,7 @@ RESULT_DIRECTORIES = RESULT_UPLOADABLE + (b"reports", b"logs")
 REPLACEABLE_RESULT_UPLOADS = (
     b"tlsdump/",
     b"aux/dns_etw.json",
+    b"aux/js_console/",
     b"aux/network_etw.json",
     b"aux/wmi_etw.json",
     b"aux/sslkeylogfile/sslkeys.log",
@@ -103,8 +104,6 @@ REPLACEABLE_RESULT_UPLOADS = (
 def netlog_sanitize_fname(path):
     """Validate agent-provided path for result files"""
     path = path.replace(b"\\", b"/")
-    if path == b"js_console.log" or path == b"aux/js_console.log":
-        path = b"aux/js_console/js_console.log"
     dir_part, name = os.path.split(path)
     if dir_part not in RESULT_DIRECTORIES:
         raise CuckooOperationalError(f"Netlog client requested banned path: {path}")

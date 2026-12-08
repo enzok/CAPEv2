@@ -1683,78 +1683,6 @@ _BULK_REPORTS_AUTH_CLASSES = [
 
 @csrf_exempt
 @api_view(["GET"])
-def tasks_jslog(request, task_id):
-    try:
-        enabled = apiconf.taskjslog.get("enabled")
-    except Exception:
-        enabled = False
-    if not enabled:
-        return Response({"error": True, "error_value": "Task JS log API is disabled"})
-
-    check = validate_task(task_id)
-    if check["error"]:
-        return Response(check)
-
-    if check.get("tlp", "") in ("red", "Red"):
-        return Response({"error": True, "error_value": "Task has a TLP of RED"})
-
-    rtid = check.get("rtid", 0)
-    if rtid:
-        task_id = rtid
-
-    include_log = request.query_params.get("include_log", "0").lower() in ("1", "true", "yes")
-    event_type = request.query_params.get("event_type", "").strip()
-    max_events = force_int(request.query_params.get("max_events", 0))
-
-    jfile = os.path.join(CUCKOO_ROOT, "storage", "analyses", "%s" % task_id, "reports", "report.json")
-    if not os.path.normpath(jfile).startswith(ANALYSIS_BASE_PATH):
-        return render(request, "error.html", {"error": f"File not found: {os.path.basename(jfile)}"})
-    if not path_exists(jfile):
-        return Response({"error": True, "error_value": f"JS log report does not exist for task {task_id}"})
-
-    try:
-        with open(jfile, "r") as jdata:
-            report = json.load(jdata)
-    except Exception as e:
-        log.exception("Unable to parse JS log report for task %s: %s", task_id, e)
-        return Response({"error": True, "error_value": "Unable to parse report JSON"})
-
-    js_log = report.get("js_log", {})
-    if not isinstance(js_log, dict):
-        js_log = {}
-
-    data = dict(js_log)
-    if not include_log and "log" in data:
-        del data["log"]
-
-    if event_type:
-        events = data.get("events", [])
-        if isinstance(events, list):
-            data["events"] = [event for event in events if isinstance(event, dict) and event.get("event") == event_type]
-            data["parsed_lines"] = len(data["events"])
-        event_key_map = {
-            "http_request": "http_requests",
-            "http_response": "http_responses",
-            "http_error": "http_errors",
-            "console": "console",
-            "warning": "warnings",
-            "init": "init",
-        }
-        keep_key = event_key_map.get(event_type)
-        for key in ("http_requests", "http_responses", "http_errors", "console", "warnings", "init"):
-            if key != keep_key and key in data:
-                data[key] = []
-
-    if max_events > 0:
-        for key in ("events", "http_requests", "http_responses", "http_errors", "console", "warnings", "init"):
-            if isinstance(data.get(key), list):
-                data[key] = data[key][:max_events]
-
-    return Response({"error": False, "data": data})
-
-
-@csrf_exempt
-@api_view(["GET"])
 def tasks_network(request, task_id):
     try:
         enabled = apiconf.tasknetwork.get("enabled")
@@ -3385,6 +3313,43 @@ def tasks_config(request, task_id, cape_name=False):
     else:
         resp = {"error": True, "error_value": "CAPE config for task {} does not exist.".format(task_id)}
         return Response(resp)
+
+
+@csrf_exempt
+@api_view(["GET"])
+def tasks_jslog(request, task_id):
+    """The js_log section of a task; ?event=<name> keeps only events of that type."""
+    if not apiconf.taskjslog.get("enabled"):
+        return Response({"error": True, "error_value": "JS log API is disabled"})
+    check = validate_task(task_id)
+    if check["error"]:
+        return Response(check)
+
+    if check.get("tlp", "") in ("red", "Red"):
+        return Response({"error": True, "error_value": "Task has a TLP of RED"})
+
+    rtid = check.get("rtid", 0)
+    if rtid:
+        task_id = rtid
+
+    buf = {}
+    if repconf.mongodb.get("enabled"):
+        buf = mongo_find_one("analysis", {"info.id": int(task_id)}, {"js_log": 1}, sort=[("_id", -1)])
+    if repconf.jsondump.get("enabled") and not (buf or {}).get("js_log"):
+        jfile = os.path.join(CUCKOO_ROOT, "storage", "analyses", "%s" % task_id, "reports", "report.json")
+        if os.path.normpath(jfile).startswith(ANALYSIS_BASE_PATH) and path_exists(jfile):
+            with open(jfile, "r") as jdata:
+                buf = json.load(jdata)
+
+    js_log = (buf or {}).get("js_log")
+    if not isinstance(js_log, dict) or not js_log:
+        return Response({"error": True, "error_value": "JS log for task {} does not exist.".format(task_id)})
+
+    event = request.query_params.get("event")
+    if event:
+        for key in ("events", "last_events"):
+            js_log[key] = [e for e in js_log.get(key) or [] if isinstance(e, dict) and e.get("event") == event]
+    return Response({"error": False, "js_log": js_log})
 
 
 @csrf_exempt

@@ -61,7 +61,7 @@
                         {% if analysis.debug.log or analysis.process_log %}<th>Logs</th>{% endif %}
                         {% if analysis.debug.pre_script_log %}<th>Pre Script</th>{% endif %}
                         {% if analysis.debug.during_script_log %}<th>During Script</th>{% endif %}
-                        {% if analysis.js_log and analysis.js_log.exists %}<th>JS Log</th>{% endif %}
+                        {% if analysis.js_log.processes %}<th>JS Log</th>{% endif %}
                         {% if config.malscore and analysis.malscore %}<th>MalScore</th>{% endif %}
                     </tr>
                 </thead>
@@ -102,8 +102,8 @@
                         {% if analysis.debug.during_script_log %}
                             <td><button class="btn btn-sm btn-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#info-during-script-log">View</button></td>
                         {% endif %}
-                        {% if analysis.js_log and analysis.js_log.exists %}
-                            <td><button class="btn btn-sm btn-outline-info" type="button" data-bs-toggle="collapse" data-bs-target="#info-js-log">View</button></td>
+                        {% if analysis.js_log.processes %}
+                            <td><button class="btn btn-sm btn-secondary" type="button" data-bs-toggle="collapse" data-bs-target="#info-js-log">View</button></td>
                         {% endif %}
                         {% if config.malscore and analysis.malscore %}
                         <td>
@@ -210,7 +210,10 @@
         </div>
     </div>
 
-    {% include "fork/_info_js_log.html" %}
+    {% if analysis.js_log.processes %}
+        {% include "analysis/overview/_js_log.html" %}
+    {% endif %}
+
 </section>
 
 <!-- Machine Details Card -->

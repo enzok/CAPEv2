@@ -181,7 +181,8 @@ def test_nodejs_start_uses_custom_zip(tmp_path, monkeypatch):
         os.path.join(str(profile), "AppData", "Local", "app", nodejs.NODE_DIR_NAME, "node-v25", "node.exe")
     )
     assert pid == 1234
-    pkg.execute.assert_called_once_with(expected_bin, f'--flag "{sample}"', str(sample))
+    # arguments go to the script, after it, as upstream.
+    pkg.execute.assert_called_once_with(expected_bin, f'"{sample}" --flag', str(sample))
 
 
 def test_nodejs_start_falls_back_to_system_node_on_custom_failure(tmp_path, monkeypatch):
