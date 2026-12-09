@@ -217,26 +217,34 @@ def _rehydrate_chunk_pointer(pointer):
     part_ids = pointer.get("parts") or []
     if not part_ids:
         return None
-    docs = list(mongo_find(ANALYSIS_CHUNKS_COLL, {"_id": {"$in": part_ids}}, {"_id": 1, "seq": 1, "data": 1}, sort=[("seq", 1)]))
+    docs = list(
+        mongo_find(
+            ANALYSIS_CHUNKS_COLL,
+            {"_id": {"$in": part_ids}},
+            {"_id": 1, "seq": 1, "data": 1, "sha256": 1, "path": 1},
+            sort=[("seq", 1)],
+        )
+    )
     by_id = {d["_id"]: d for d in docs}
+    section_path = pointer.get("path") or next((d.get("path") for d in docs if d.get("path")), "<unknown>")
     missing = [_id for _id in part_ids if _id not in by_id]
     if missing:
         log.error(
             "Missing %d/%d chunk parts for '%s'; skipping rehydration",
             len(missing),
             len(part_ids),
-            pointer.get("path", "<unknown>"),
+            section_path,
         )
         return None
     payload = b"".join(bytes(by_id[_id]["data"]) for _id in part_ids)
-    expected_sha256 = pointer.get("sha256")
+    expected_sha256 = pointer.get("sha256") or next((d.get("sha256") for d in docs if d.get("sha256")), None)
     if expected_sha256 and hashlib.sha256(payload).hexdigest() != expected_sha256:
-        log.error("Chunk SHA256 mismatch for '%s'; skipping rehydration", pointer.get("path", "<unknown>"))
+        log.error("Chunk SHA256 mismatch for '%s'; skipping rehydration", section_path)
         return None
     try:
         return json_util.loads(payload.decode("utf-8"))
     except Exception as exc:
-        log.error("Failed to decode chunked section '%s': %s", pointer.get("path", "<unknown>"), exc)
+        log.error("Failed to decode chunked section '%s': %s", section_path, exc)
         return None
 
 
@@ -309,7 +317,11 @@ def denormalize_files_from_reports(reports):
                         log.warning("Failed to find %s in %s collection.", FILES_COLL, file_dict[FILE_REF_KEY])
                         continue
                     file_doc = file_docs[file_dict.pop(FILE_REF_KEY)]
-                    file_dict.update(file_doc)
+                    # The task's own results win: the shared document also carries fields written by the
+                    # submission preview (e.g. static_shellcode_check run without payload extraction),
+                    # which must not replace what this task's processing produced for the same file.
+                    for key, value in file_doc.items():
+                        file_dict.setdefault(key, value)
 
             yield from reports_batch
 
