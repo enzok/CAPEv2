@@ -238,3 +238,4 @@ include = ["agent/**/*.py"]
 
 [tool.uv.sources]
 libvirt-python = { path = "/home/cuckoo/libvirt-python-11.10.0" }
+sflock2 = { git = "https://github.com/CAPESandbox/sflock", rev = "dbc3598ee4ac51647460f005e26b2157f5b3ddc8" }
