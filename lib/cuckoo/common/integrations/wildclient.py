@@ -173,10 +173,14 @@ def wf_lookup(sha256: str = None, url: str = None):
     result = None
     wclient = WildFireClient()
     if wclient:
+        # A lookup reads an existing verdict. Polling waited the full timeout for every file WildFire
+        # has never seen (-102), which is nearly every file a sandbox run produces.
         if url:
-            resp = wclient.poll_verdict(url=url, interval=5, timeout=30)
+            resp = wclient.get_verdict(url=url)
         else:
-            resp = wclient.poll_verdict(sha256=sha256, interval=5, timeout=30)
+            resp = wclient.get_verdict(sha256=sha256)
+        if not resp:
+            return None
 
         verdict = resp.get("verdict_text")
         if verdict and verdict.lower() != "unknown":
