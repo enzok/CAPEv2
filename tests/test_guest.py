@@ -1,6 +1,7 @@
 """Exercise retries at the guest HTTP transport boundary."""
 
 from collections import Counter
+import datetime
 from email import message_from_bytes
 from email.policy import default as email_policy
 import errno
@@ -410,3 +411,38 @@ def test_pinning_sends_task_token(monkeypatch, token):
     with pytest.raises(RuntimeError, match="stop"):
         gm.start_analysis(options)
     get.assert_called_with("/pinning", headers={"X-CAPE-Auth-Token": token} if token else None)
+
+
+@pytest.mark.parametrize(
+    ("tz_name", "clock_value", "expected"),
+    [
+        ("utc", datetime.datetime(2026, 12, 11, 14, 30, 0), "20261211T14:30:00"),
+        ("Europe/Paris", datetime.datetime(2026, 12, 11, 15, 30, 0), "20261211T14:30:00"),
+        ("Europe/Paris", datetime.datetime(2026, 7, 11, 16, 30, 0), "20260711T14:30:00"),
+        (
+            "Europe/Paris",
+            datetime.datetime(2026, 12, 11, 9, 30, 0, tzinfo=datetime.timezone(datetime.timedelta(hours=-5))),
+            "20261211T14:30:00",
+        ),
+    ],
+)
+def test_add_config_normalizes_clock_to_utc(monkeypatch, tz_name, clock_value, expected):
+    from lib.cuckoo.core.data import db_common
+
+    monkeypatch.setattr(db_common, "tz_name", tz_name)
+    gm = GuestManager("vm0", "127.0.0.1", "windows", 42, None)
+    gm.analyzer_path = "C:\\analyzer"
+
+    captured = {}
+
+    def fake_post(method, files=None, data=None, **_kwargs):
+        captured["method"] = method
+        captured["file"] = files["file"]
+        captured["data"] = data
+
+    monkeypatch.setattr(gm, "post", fake_post)
+    gm.add_config({"clock": clock_value, "timeout": 120})
+
+    assert captured["method"] == "/store"
+    assert f"clock = {expected}" in captured["file"].splitlines()
+    assert "timeout = 120" in captured["file"].splitlines()
